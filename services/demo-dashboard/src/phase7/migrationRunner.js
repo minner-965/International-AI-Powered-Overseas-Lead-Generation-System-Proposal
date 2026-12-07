@@ -66,6 +66,7 @@ export const CRM_DEAL_HEALTH_MIGRATION_KEY = '079_crm_deal_health.sql';
 export const COMPANY_IMPORT_RUNS_MIGRATION_KEY = '080_company_import_runs.sql';
 export const CRM_FOLLOWUP_RULES_MIGRATION_KEY = '081_crm_followup_rules.sql';
 export const MERCHANT_ONBOARDING_MIGRATION_KEY = '082_merchant_onboarding.sql';
+export const QUOTES_CHAT_NOTIFY_MIGRATION_KEY = '083_quotes_chat_notify.sql';
 const projectRoot = process.env.DPV_PROJECT_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const defaultPath = path.resolve(projectRoot, 'database/migrations', PHASE7_MIGRATION_KEY);
@@ -125,6 +126,7 @@ const crmDealHealthPath = path.resolve(projectRoot,'database/migrations',CRM_DEA
 const companyImportRunsPath = path.resolve(projectRoot,'database/migrations',COMPANY_IMPORT_RUNS_MIGRATION_KEY);
 const crmFollowupRulesPath = path.resolve(projectRoot,'database/migrations',CRM_FOLLOWUP_RULES_MIGRATION_KEY);
 const merchantOnboardingPath = path.resolve(projectRoot,'database/migrations',MERCHANT_ONBOARDING_MIGRATION_KEY);
+const quotesChatNotifyPath = path.resolve(projectRoot,'database/migrations',QUOTES_CHAT_NOTIFY_MIGRATION_KEY);
 // Verifications of migrations 070+ (looked up before the older chain below).
 const lateVerifier = key => ({
   [MANUAL_COMPANIES_MIGRATION_KEY]: verifyManualCompaniesMigration,
@@ -139,7 +141,8 @@ const lateVerifier = key => ({
   [CRM_DEAL_HEALTH_MIGRATION_KEY]: verifyCrmDealHealthMigration,
   [COMPANY_IMPORT_RUNS_MIGRATION_KEY]: verifyCompanyImportRunsMigration,
   [CRM_FOLLOWUP_RULES_MIGRATION_KEY]: verifyCrmFollowupRulesMigration,
-  [MERCHANT_ONBOARDING_MIGRATION_KEY]: verifyMerchantOnboardingMigration
+  [MERCHANT_ONBOARDING_MIGRATION_KEY]: verifyMerchantOnboardingMigration,
+  [QUOTES_CHAT_NOTIFY_MIGRATION_KEY]: verifyQuotesChatNotifyMigration
 })[key] || null;
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -918,7 +921,10 @@ export async function applyPhase7Migrations(options = {}) {
   const merchantOnboarding=await applyPhase7Migration({...options,
     migrationPath:options.merchantOnboardingMigrationPath||merchantOnboardingPath,
     appliedBy:options.appliedBy||'dpv-merchant-onboarding-migration-runner'});
-  return {merchantOnboarding,crmFollowupRules,companyImportRuns,crmDealHealth,twoFactor,senderHealth,replyCorrelationAliases,llmAssist,scoringAccuracy,leadEnrichmentAttempts,followupSettings,providerCredentials,manualCompanies,merchantSendingSafety,splitAutomationControls,loginHardening,merchantAccounts,globalMarketsCategoriesSearchCost,crmFollowupPipeline,cleanupOptionalCatalog,base,hardening,roleHardening,contactReady,
+  const quotesChatNotify=await applyPhase7Migration({...options,
+    migrationPath:options.quotesChatNotifyMigrationPath||quotesChatNotifyPath,
+    appliedBy:options.appliedBy||'dpv-quotes-chat-notify-migration-runner'});
+  return {quotesChatNotify,merchantOnboarding,crmFollowupRules,companyImportRuns,crmDealHealth,twoFactor,senderHealth,replyCorrelationAliases,llmAssist,scoringAccuracy,leadEnrichmentAttempts,followupSettings,providerCredentials,manualCompanies,merchantSendingSafety,splitAutomationControls,loginHardening,merchantAccounts,globalMarketsCategoriesSearchCost,crmFollowupPipeline,cleanupOptionalCatalog,base,hardening,roleHardening,contactReady,
     realOpportunity:{...realOpportunity,status:realOpportunity.status},categoryScope,phase10Audit,phase10CategoryOpportunity,
     phase10OrchestratorDiagnostics,phase10ResearchDirectQueue,phase10ProviderUsageProjection,phase10ProviderUsageExport,
     phase10AutoEvidenceStrategy,phase10AutoEvidenceCheckpoint,phase10TavilyFairBudget,phase10CommercialProductFit,
@@ -1011,6 +1017,18 @@ export async function verifyMerchantOnboardingMigration(client){
     EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='merchant_applications_guard') application_guard`)).rows[0]||{};
   if(!row.applications||!row.payments||!row.payment_guard||!row.application_guard)throw new Error('Merchant onboarding migration verification failed');
   return{merchant_onboarding:true};
+}
+
+export async function verifyQuotesChatNotifyMigration(client){
+  const row=(await client.query(`SELECT to_regclass('leadgen.crm_seller_profiles') seller,to_regclass('leadgen.crm_quotes') quotes,
+    to_regclass('leadgen.crm_quote_lines') lines,to_regclass('leadgen.crm_group_notify_channels') channels,to_regclass('leadgen.crm_group_notify_sends') sends,
+    EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='leadgen' AND table_name='opportunity_activities' AND column_name='channel_address') chat,
+    EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='crm_quotes_guard') quote_guard,
+    EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='crm_quote_lines_guard') line_guard,
+    EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='crm_quote_events_history_guard') event_guard`)).rows[0]||{};
+  if(!row.seller||!row.quotes||!row.lines||!row.channels||!row.sends||!row.chat||!row.quote_guard||!row.line_guard||!row.event_guard)
+    throw new Error('Quotes, chat and group notification migration verification failed');
+  return{quotes_chat_notify:true};
 }
 
 export async function verifyCompanyImportRunsMigration(client){

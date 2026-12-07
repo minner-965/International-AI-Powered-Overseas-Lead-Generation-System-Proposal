@@ -40,6 +40,10 @@ export const MERCHANT_ROUTES=[
   ['GET',`^/api/companies/${UUID}/(score|score-history|customer-match|customer-match-history|lifecycle-history|cooperation-feasibility|category-procurement-matches|buyer-business-model|commercial-product-fit|product-opportunities)$`],
   ['GET',`^/api/crm/(pipeline|tasks|followup-drafts|key-customers|reports|reminder-rules|reminder-rules/preview|email-stats|exchange-rates)$`],['PUT',`^/api/crm/(reminder-rules|exchange-rates)$`],['GET',`^/api/crm/companies/${UUID}/deal$`],['PUT',`^/api/crm/companies/${UUID}/deal$`],['GET',`^/api/crm/companies/${UUID}/timeline$`],
   ['POST',`^/api/crm/opportunities/${UUID}/(stage|activities)$`],['POST',`^/api/crm/tasks$`],['PATCH',`^/api/crm/tasks/${UUID}$`],
+  // 083: quotes and PIs, seller details, WhatsApp chat numbers, WeCom group notifications.
+  ['GET',`^/api/crm/(quotes|seller-profile|group-notify)$`],['PUT',`^/api/crm/(seller-profile|group-notify)$`],['DELETE','^/api/crm/group-notify$'],['POST','^/api/crm/group-notify/test$'],
+  ['GET',`^/api/crm/companies/${UUID}/(quotes|chat-numbers)$`],['POST',`^/api/crm/companies/${UUID}/quotes$`],
+  ['GET',`^/api/crm/quotes/${UUID}(/(print|xlsx))?$`],['PUT',`^/api/crm/quotes/${UUID}$`],['POST',`^/api/crm/quotes/${UUID}/(issue|status|revise|pi)$`],
   ['POST',`^/api/crm/replies/${UUID}/review$`],['POST',`^/api/crm/followup-drafts/${UUID}/decision$`],
   ['GET',`^/api/outreach/(inbox|operations-summary)$`],['GET',`^/api/outreach/threads/${UUID}$`],
   ['GET',`^/api/research/batches(/options|/${UUID})?$`],['POST',`^/api/research/batches(/preview)?$`],

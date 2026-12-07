@@ -56,7 +56,7 @@ async function ledger(pool,files,by){
 
 test('migration 066: fresh install baselines once; an installation at 065 upgrades and keeps SIM rows',{skip:!adminUrl},async()=>{
   await withDatabase(async pool=>applyFiles(pool,await migrationFiles()),async(pool,name)=>{
-    assert.equal((await migrationFiles()).at(-1),MERCHANT_ONBOARDING_MIGRATION_KEY);
+    assert.ok((await migrationFiles()).includes(MERCHANT_ONBOARDING_MIGRATION_KEY));
     const result=await applyPhase7Migrations({pool,expectedDatabase:name,baseline:true});
     assert.equal(result.merchantAccounts.status,'BASELINED');assert.equal(result.merchantAccounts.merchant_accounts,'OWNER_SCOPED');
     assert.equal(result.loginHardening.status,'BASELINED');assert.equal(result.loginHardening.login_hardening,'DURABLE_ATTEMPT_COUNTERS');

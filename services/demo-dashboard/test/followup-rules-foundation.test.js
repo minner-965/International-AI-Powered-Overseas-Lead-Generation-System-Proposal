@@ -48,9 +48,10 @@ async function withDatabase(run){
 
 test('migrations 081 and 082 verify, run twice safely, and keep history',{skip:!adminUrl},async()=>{
   const files=(await readdir(migrations)).filter(file=>/^\d{3}_.*\.sql$/.test(file)).sort();
-  assert.deepEqual(files.slice(-2),[CRM_FOLLOWUP_RULES_MIGRATION_KEY,MERCHANT_ONBOARDING_MIGRATION_KEY]);
+  const pair=files.slice(files.indexOf(CRM_FOLLOWUP_RULES_MIGRATION_KEY),files.indexOf(CRM_FOLLOWUP_RULES_MIGRATION_KEY)+2);
+  assert.deepEqual(pair,[CRM_FOLLOWUP_RULES_MIGRATION_KEY,MERCHANT_ONBOARDING_MIGRATION_KEY]);
   await withDatabase(async pool=>{
-    for(const file of files.slice(-2))await pool.query(await readFile(path.join(migrations,file),'utf8'));
+    for(const file of pair)await pool.query(await readFile(path.join(migrations,file),'utf8'));
     assert.deepEqual(await verifyCrmFollowupRulesMigration(pool),{crm_followup_rules:true});
     assert.deepEqual(await verifyMerchantOnboardingMigration(pool),{merchant_onboarding:true});
     // Exchange rates: one per owner and currency, history append-only.
