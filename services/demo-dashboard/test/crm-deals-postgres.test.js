@@ -52,6 +52,9 @@ async function seedCompanies(pool,specs){
   return out;
 }
 
+// A close date outside the current month, so 'this month' only counts the EUR deal set below.
+const FAR_CLOSE=`${new Date().getUTCFullYear()+1}-06-30`;
+
 test('migration 079 verifies; deal history is append-only',{skip:!adminUrl},async()=>{
   const files=(await readdir(migrations)).filter(file=>/^\d{3}_.*\.sql$/.test(file)).sort();
   assert.ok(files.includes(CRM_DEAL_HEALTH_MIGRATION_KEY));
@@ -73,7 +76,7 @@ test('deals, stage reasons, key customers, reminder tasks and reports per owner'
     const c=await seedCompanies(pool,[['A','AE'],['B','AE'],['C','MX'],['D','MX']]);
     const stage=async(key,to,daysAgo,extra={})=>{
       // The stage gate (migration 081): a close date from the quote stage on, a customer confirmation for won.
-      await repository.setStage(c[key].snapshot,{stage:to,...(['QUOTED','SAMPLE','NEGOTIATING','WON'].includes(to)?{gate:{expected_close_date:'2026-12-31',...(to==='WON'?{won_confirmation:'PO'}:{})}}:{}),...extra},'simon',SIM);
+      await repository.setStage(c[key].snapshot,{stage:to,...(['QUOTED','SAMPLE','NEGOTIATING','WON'].includes(to)?{gate:{expected_close_date:FAR_CLOSE,...(to==='WON'?{won_confirmation:'PO'}:{})}}:{}),...extra},'simon',SIM);
       await pool.query(`UPDATE leadgen.opportunity_crm_states SET stage_changed_at=now()-($2::int*interval '1 day') WHERE company_id=$1`,[c[key].company,daysAgo]);
     };
     await stage('A','QUOTED',5);await stage('B','CONTACTED',10);await stage('C','WON',2);await stage('D','NEGOTIATING',1);
@@ -81,9 +84,9 @@ test('deals, stage reasons, key customers, reminder tasks and reports per owner'
     // ---- deal values ----
     await assert.rejects(deals.saveDeal(c.A.company,{deal_amount:12000},'simon',SIM),{code:'CRM_CURRENCY_REQUIRED'});
     await assert.rejects(deals.saveDeal(c.A.company,{customer_grade:'E'},'simon',SIM),{code:'CRM_VALUE_INVALID'});
-    let view=await deals.saveDeal(c.A.company,{deal_amount:'12000',deal_currency:'usd',expected_close_date:'2026-12-31',customer_grade:'a'},'simon',SIM);
+    let view=await deals.saveDeal(c.A.company,{deal_amount:'12000',deal_currency:'usd',expected_close_date:FAR_CLOSE,customer_grade:'a'},'simon',SIM);
     assert.deepEqual([view.deal_amount,view.deal_currency,view.expected_close_date,view.customer_grade,view.win_probability,view.version],
-      [12000,'USD','2026-12-31','A',null,2],'version 1 came from the stage gate saving the close date');
+      [12000,'USD',FAR_CLOSE,'A',null,2],'version 1 came from the stage gate saving the close date');
     assert.equal(view.effective_win_probability,view.estimated_win_probability,'no probability entered: the estimate is used');
     assert.ok(view.estimate.parts.length===5&&view.estimated_win_probability>=1&&view.estimated_win_probability<=99);
     assert.ok(view.flags.includes('QUOTED_NO_REPLY'));assert.ok(view.health.score>0);

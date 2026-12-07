@@ -8,6 +8,7 @@ import { sessionReady } from './session.js';
 import { managementRequest } from '../../phase7-ui.js';
 import { toast } from './toast.js';
 import { attachTranslateWidget } from './translate-widget.js';
+import { openQuotesSheet } from './quotes.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const json = (url, body, method = 'POST') => managementRequest(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
@@ -93,7 +94,9 @@ export function rowMarkup(item, { admin = false } = {}) {
       ${pending ? btn('review', '查看并批准', 'Review & approve', '查看开发信内容，批准后立即发出', 'Read the first email; approving sends it now', ' btn-primary') : btn('draft', '写开发信', 'Write first email', '用批准过的开发信模板生成草稿，先预览再批准', 'Create a draft from the approved template; preview before approving', ' btn-outline-primary')}
       ${btn('contact', '添加邮箱', 'Add mailbox', '添加公司的业务邮箱：公共邮箱、部门邮箱或个人邮箱', 'Add a business mailbox of the company')}
       ${btn('activity', '记录跟进', 'Log follow-up', '记录电话、WhatsApp、会议或备注，会同步到跟进记录', 'Log a call, WhatsApp, meeting or note')}
+      <button class="btn btn-sm" type="button" data-wa-chat data-company-id="${id}" data-manual-company-id="${id}" data-company-name="${esc(item.company_name)}" data-country-code="${esc(String(item.market_code || '').slice(0, 2))}"${tip('选号码、写好话术，打开 WhatsApp 和客户聊；聊完可记一笔跟进', 'Pick a number and message, open WhatsApp, then log the chat')}><i class="ti ti-brand-whatsapp" aria-hidden="true"></i>${bi('WhatsApp 聊天', 'WhatsApp chat')}</button>
       ${btn('stage', '更改阶段', 'Change stage', '更新这家公司的跟进阶段', 'Update the pipeline stage')}
+      ${btn('quotes', '报价单', 'Quotes', '给这家公司做报价单或形式发票，可打印、导出 Excel', 'Make a quotation or proforma invoice for this company; print or export to Excel')}
       ${admin ? btn('test', item.is_test ? '取消测试企业' : '设为测试企业', item.is_test ? 'Unmark test' : 'Mark as test', '测试企业只能发到测试收件名单里的地址', 'A test company only sends to addresses on the test list') : ''}
       ${admin ? btn('assign', '分配给商家', 'Assign to merchant', '把这家公司交给一个商家跟进', 'Hand this company to a merchant') : ''}
     </div></td></tr>`;
@@ -277,6 +280,7 @@ function mount() {
     const action = event.target.closest('[data-manual-action]');
     if (!action) return;
     const item = state.items?.find(row => String(row.id) === action.dataset.companyId);
+    if (item && action.dataset.manualAction === 'quotes') { openQuotesSheet({ companyId: item.id, companyName: item.company_name, opener: action }); return; }
     if (item) open(action.dataset.manualAction, item);
   });
   root.addEventListener('input', event => { if (event.target.id === 'manual-companies-search') { state.q = event.target.value; render(); } });

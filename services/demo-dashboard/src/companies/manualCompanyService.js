@@ -9,6 +9,7 @@ import {applyStageGate,stageGateInput} from '../crm/stageGate.js';
 import {randomUUID} from 'node:crypto';
 import {activityOutboxPayload,leadOutboxPayload,opportunityOutboxPayload} from '../crm/outboxPayloads.js';
 import {MANUAL_ACTIVITY_TYPES,PIPELINE_STAGES} from '../crm/repository.js';
+import {channelAddressInput} from '../crm/chatChannels.js';
 import {companyScopeSql,companyVisible} from '../merchant/scope.js';
 import {categoryNames,marketNames} from '../merchant/referenceNames.js';
 import {COMPANY_TYPES,CONTACT_KINDS,cleanText,fail,isAdmin,ownerOf,parseAllowlist,parseWebsite,recipientProblem,
@@ -197,10 +198,14 @@ export class ManualCompanyService{
     const owner=ownerOf(scope);
     const written=await transaction(this.pool,async client=>{
       const company=await this.requireManualCompany(client,companyId,scope);
+      // WhatsApp number the chat was opened with (migration 083; optional, WHATSAPP only).
+      let channelAddress=null;
+      try{channelAddress=channelAddressInput(body.channel_address,type,company.country_code);}
+      catch(error){throw fail(error.code,error.message,422,{field:'channel_address'});}
       const activity=(await client.query(`INSERT INTO leadgen.opportunity_activities
-          (company_id,opportunity_snapshot_id,activity_type,owner_identity,due_at,details,idempotency_key,occurred_at,recorded_by,merchant_id)
-        VALUES($1,NULL,$2,$3,$4,$5::jsonb,$6,$7,$3,$8) RETURNING *`,
-        [company.id,type,actor,nextFollowUp,JSON.stringify({summary,result,channel:type,source:'MANUAL_COMPANY'}),`manual-company:activity:${randomUUID()}`,occurredAt,owner])).rows[0];
+          (company_id,opportunity_snapshot_id,activity_type,owner_identity,due_at,details,idempotency_key,occurred_at,recorded_by,merchant_id,channel_address)
+        VALUES($1,NULL,$2,$3,$4,$5::jsonb,$6,$7,$3,$8,$9) RETURNING *`,
+        [company.id,type,actor,nextFollowUp,JSON.stringify({summary,result,channel:type,source:'MANUAL_COMPANY'}),`manual-company:activity:${randomUUID()}`,occurredAt,owner,channelAddress])).rows[0];
       const outbox=(await client.query(`INSERT INTO leadgen.crm_sync_outbox(company_id,operation,payload,idempotency_key,sync_status,next_attempt_at,merchant_id)
         VALUES($1,'UPDATE_ACTIVITY',$2::jsonb,$3,'PENDING',now(),$4) RETURNING id,sync_status`,
         [company.id,JSON.stringify(activityOutboxPayload({activity_type:type,occurred_at:occurredAt,summary,owner:actor,references:{activity:activity.id}})),`crm:activity:${activity.id}`,owner])).rows[0];

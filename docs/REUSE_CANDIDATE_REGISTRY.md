@@ -369,3 +369,15 @@ Integration boundary: `src/llm/` (adapters, switches, tasks T1-T5, validation, l
 | [pm2](https://github.com/Unitech/pm2) | `7.1.1` (published 2026-10-23), AGPL-3.0 | Keeps the web process and the three workers running, restarts on crash or memory limit, one command for status and logs; needed where there is no systemd and no Docker | Very active, several releases a month | **Reuse, installed globally on the server only**, not a project dependency. Used as a separate program to run our unmodified Node processes, so its license does not reach our code. Process list in `scripts/linux/ecosystem.config.cjs` |
 | SearXNG from source | commit `22c64b8d394b680c7ea96be25f36dad14126420a` (same version as the Docker tag above), AGPL-3.0 | Same search service where Docker is unavailable; pinned `requirements*.txt`, served by its own `granian` server on 127.0.0.1 | As above | **Reuse, unmodified**, cloned to `/opt/searxng` by `sim-server.sh install`; same settings file as Docker |
 | systemd units / Docker | — | Not available in the Altare sandbox (PID 1 is `tini`, no container runtime) | — | Not used there; the compose setup stays the default where Docker exists |
+
+## Quotes, WhatsApp and WeCom (2026-12-07, migration 083)
+
+| Candidate | Version, license | Fit | Maintenance | Decision |
+|---|---|---|---|---|
+| Browser "Print / Save as PDF" on a server-rendered A4 page | Built-in | Quotation / PI as PDF without a PDF engine on the server | — | **Used**. PDF libraries (`pdfkit`, `pdfmake`, headless Chromium on the server) not added: extra weight and fonts for CJK, no gain for one-page documents |
+| [`exceljs`](https://github.com/exceljs/exceljs) (already a dependency) | MIT | Quotation / PI as .xlsx | Active | **Reused** |
+| [`libphonenumber-js`](https://gitlab.com/catamphetamine/libphonenumber-js) (already a dependency) | MIT | WhatsApp numbers to E.164 with the company's country | Active | **Reused** |
+| WhatsApp click-to-chat links (`wa.me`) | Official, free | Open a chat with a typed message; nothing sent by SIM | — | **Used** |
+| WhatsApp Business Cloud API (Meta) | Official, paid per conversation | Sending from SIM, delivery status, inbound messages | — | **Interface only** (`src/crm/whatsappProvider.js`); needs a Meta business account, verified number and approved templates. Unofficial libraries (whatsapp-web.js, Baileys) **not adopted**: against WhatsApp terms, accounts get banned |
+| WeCom group bot webhook (`qyapi.weixin.qq.com/cgi-bin/webhook/send`) | Official, free | Push alerts to a group chat; JSON over HTTPS with Node `fetch` | — | **Used**, no SDK. WeCom app APIs (customer contact, chat archive) need an enterprise app and secret; deferred |
+

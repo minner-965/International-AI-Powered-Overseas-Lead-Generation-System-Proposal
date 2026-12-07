@@ -10,6 +10,7 @@ import {feishuConfigured} from './feishuBitableAdapter.js';
 import {FOLLOWUP_OFFSET_DAYS,MAX_FOLLOWUP_SEQUENCE,renderFollowupTemplate} from './followupTemplates.js';
 import {CrmRepository,FOLLOWUP_THREAD_OPEN_SQL,MANUAL_ACTIVITY_TYPES,PIPELINE_STAGES,TASK_STATUSES,TASK_TYPES,crmUuid} from './repository.js';
 import {followupEnvDefaults} from './followupSettings.js';
+import {channelAddressInput} from './chatChannels.js';
 
 export const CRM_FOLLOWUP_SCAN_QUEUE='crm-followup-scan';
 export const CRM_FOLLOWUP_SEND_QUEUE='crm-followup-send';
@@ -82,9 +83,18 @@ export class CrmService{
   async addActivity(opportunityId,body={},user,scope=null){
     const occurredAt=timestamp(body.occurred_at,'occurred at')||new Date().toISOString();
     if(new Date(occurredAt).getTime()>Date.now()+5*60_000)throw fail('CRM_DATE_INVALID','An activity cannot be recorded in the future');
-    return this.repository.addActivity(crmUuid(opportunityId,'opportunity_id'),{activity_type:oneOf(body.activity_type,MANUAL_ACTIVITY_TYPES,'activity type'),
+    const id=crmUuid(opportunityId,'opportunity_id');
+    const activityType=oneOf(body.activity_type,MANUAL_ACTIVITY_TYPES,'activity type');
+    // WhatsApp number the chat was opened with (optional; WHATSAPP only), normalised with the company's country.
+    let channelAddress=null;
+    if(body.channel_address!==undefined&&body.channel_address!==null&&String(body.channel_address).trim()!==''){
+      const country=activityType==='WHATSAPP'?(await this.pool.query(`SELECT c.country_code FROM leadgen.business_opportunity_decision_snapshots s
+        JOIN leadgen.companies c ON c.id=s.company_id WHERE s.id=$1`,[id])).rows[0]?.country_code:null;
+      channelAddress=channelAddressInput(body.channel_address,activityType,country);
+    }
+    return this.repository.addActivity(id,{activity_type:activityType,
       occurred_at:occurredAt,summary:text(body.summary,'summary',{required:true,max:2000}),result:text(body.result,'result',{max:200}),
-      next_follow_up_at:timestamp(body.next_follow_up_at,'next follow-up')||null},actorOf(user),scope);
+      next_follow_up_at:timestamp(body.next_follow_up_at,'next follow-up')||null,channel_address:channelAddress},actorOf(user),scope);
   }
 
   async timeline(companyId,query={},scope=null){return this.repository.timeline(crmUuid(companyId,'company_id'),{limit:limitOf(query.limit),scope});}

@@ -4,6 +4,7 @@ import { crm, STAGES, lostReasonOptions, tomorrowInput, ACTIVITY_TYPES, TASK_TYP
   notifyCrmChange, errorText, loadPipeline, pipelineItemFor, stageNeedsReason, stageGateProblem, STAGE_GATE_TEXT, WON_CONFIRMATIONS } from './crm.js';
 import { mountDealCard } from './deal-card.js';
 import { tip } from './tooltips.js';
+import { openWhatsAppSheet } from './whatsapp-chat.js';
 
 const EVENT_LABELS = {
   CALL: ['电话', 'Call', 'k-call'], WHATSAPP: ['WhatsApp', 'WhatsApp', 'k-call'], MEETING: ['会议', 'Meeting', 'k-call'], NOTE: ['备注', 'Note', ''],
@@ -24,6 +25,7 @@ function timelineMarkup(items) {
       text = `${from ? `${esc(from[1])} ${esc(from[2])} → ` : ''}${esc(to[1])} ${esc(to[2])}${item.actor ? ` · ${esc(item.actor)}` : ''}${item.result ? ` · ${esc(item.result)}` : ''}${item.summary ? ` · ${esc(item.summary)}` : ''}`;
     } else if (item.kind === 'TASK') { const status = TASK_STATUS[item.result]; if (status) text += `${text ? ' · ' : ''}${esc(status[0])} ${esc(status[1])}`; }
     else if (item.result) text += `${text ? ' · ' : ''}${esc(item.result)}`;
+    if (item.kind === 'ACTIVITY' && item.channel_address) text += `${text ? ' · ' : ''}${esc(item.channel_address)}`;
     return `<li class="${cls}"><div class="record"><span class="when">${esc(time ? time.zh : '—')} · ${bi(zh, en)}${item.kind !== 'STAGE' && item.actor ? ` · ${esc(item.actor)}` : ''}</span><span class="text">${text || '—'}</span></div></li>`;
   }).join('')}</ul>`;
 }
@@ -45,7 +47,7 @@ function cardMarkup(item) {
       </div>
       <div class="btns v4-followup-save"><span class="v4-form-status" role="status" aria-live="polite"></span><button class="btn btn-primary" type="submit" data-tip="保存阶段、负责人和下次跟进时间|Save the stage, owner and next follow-up">${bi('保存', 'Save')}</button></div>
       <h4 class="sub-title">${bi('快速记录', 'Quick log')}</h4>
-      <div class="quick">${ACTIVITY_TYPES.filter(([key]) => key !== 'EMAIL_MANUAL').map(([key, azh, aen, icon]) => `<button class="btn" data-tip="记录一次${azh}跟进，写下内容和结果|Log a ${aen} with its content and result" type="button" data-log-type="${key}"><i class="ti ti-${icon}" aria-hidden="true"></i>${key === 'WHATSAPP' ? esc(azh) : bi(key === 'CALL' ? '记录电话' : azh, aen)}</button>`).join('')}</div>
+      <div class="quick">${ACTIVITY_TYPES.filter(([key]) => key !== 'EMAIL_MANUAL').map(([key, azh, aen, icon]) => `<button class="btn" data-tip="${key === 'WHATSAPP' ? '选号码、写消息，在您的 WhatsApp 里打开，然后记录这次沟通|Pick a number, write the message, open it in your WhatsApp, then log the chat' : `记录一次${azh}跟进，写下内容和结果|Log a ${aen} with its content and result`}" type="button" data-log-type="${key}"><i class="ti ti-${icon}" aria-hidden="true"></i>${key === 'WHATSAPP' ? esc(azh) : bi(key === 'CALL' ? '记录电话' : azh, aen)}</button>`).join('')}</div>
     </form>
   </section>`;
 }
@@ -131,6 +133,12 @@ export function gateMarkup(item) {
   </div>`;
 }
 
+/** WhatsApp: number + message sheet (whatsapp-chat.js); its "Log only" falls back to the plain activity sheet. */
+function openChatSheet(item, companyId, opener) {
+  return openWhatsAppSheet({ companyId, companyName: item.company_name || '', countryCode: item.country_code || '', opportunityId: item.opportunity_id, opener,
+    onLogOnly: () => openLogDialog({ type: 'WHATSAPP', opportunityId: item.opportunity_id, companyId, opener }) });
+}
+
 function wireCard(container, item, companyId, detail) {
   const card = container.querySelector('.v4-followup-card form');
   if (!card) return;
@@ -150,7 +158,8 @@ function wireCard(container, item, companyId, detail) {
       gate.querySelector('[data-gate-close]').hidden = !close; gate.querySelector('[data-gate-won]').hidden = !won; gate.hidden = !close && !won;
     }
   }));
-  card.querySelectorAll('[data-log-type]').forEach(button => button.addEventListener('click', () => openLogDialog({ type: button.dataset.logType, opportunityId: item.opportunity_id, companyId, opener: button })));
+  card.querySelectorAll('[data-log-type]').forEach(button => button.addEventListener('click', () => button.dataset.logType === 'WHATSAPP'
+    ? openChatSheet(item, companyId, button) : openLogDialog({ type: button.dataset.logType, opportunityId: item.opportunity_id, companyId, opener: button })));
   card.addEventListener('submit', async event => {
     event.preventDefault();
     const reason = card.lost_reason.value.trim();
@@ -202,8 +211,9 @@ export async function mountFollowupCard(detail, { companyId, productProfile = ''
   void mountDealCard(block.querySelector('.v4-followup-main'), companyId);
   const bar = document.createElement('div');
   bar.className = 'm-actbar v4-phone-only';
-  bar.innerHTML = `<button type="button" data-tip="记录一次电话沟通|Log a phone call" data-bar-log="CALL"><i class="ti ti-phone" aria-hidden="true"></i>记电话</button><button type="button" data-tip="记录一次 WhatsApp 沟通|Log a WhatsApp chat" data-bar-log="WHATSAPP"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i>WhatsApp</button><button type="button" data-tip="写一条跟进备注|Write a follow-up note" data-bar-log="NOTE"><i class="ti ti-pencil" aria-hidden="true"></i>写跟进</button><button type="button" data-tip="把这家客户移到新的跟进阶段，系统会记录时间和操作人|Move this prospect to a new stage; time and user are recorded" class="pri" data-bar-stage><i class="ti ti-flag" aria-hidden="true"></i>改阶段</button>`;
-  bar.querySelectorAll('[data-bar-log]').forEach(button => button.addEventListener('click', () => openLogDialog({ type: button.dataset.barLog, opportunityId: item.opportunity_id, companyId, opener: button })));
+  bar.innerHTML = `<button type="button" data-tip="记录一次电话沟通|Log a phone call" data-bar-log="CALL"><i class="ti ti-phone" aria-hidden="true"></i>记电话</button><button type="button" data-tip="选号码、写消息，在您的 WhatsApp 里打开，然后记录这次沟通|Pick a number, write the message, open it in your WhatsApp, then log the chat" data-bar-log="WHATSAPP"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i>WhatsApp</button><button type="button" data-tip="写一条跟进备注|Write a follow-up note" data-bar-log="NOTE"><i class="ti ti-pencil" aria-hidden="true"></i>写跟进</button><button type="button" data-tip="把这家客户移到新的跟进阶段，系统会记录时间和操作人|Move this prospect to a new stage; time and user are recorded" class="pri" data-bar-stage><i class="ti ti-flag" aria-hidden="true"></i>改阶段</button>`;
+  bar.querySelectorAll('[data-bar-log]').forEach(button => button.addEventListener('click', () => button.dataset.barLog === 'WHATSAPP'
+    ? openChatSheet(item, companyId, button) : openLogDialog({ type: button.dataset.barLog, opportunityId: item.opportunity_id, companyId, opener: button })));
   bar.querySelector('[data-bar-stage]').addEventListener('click', () => { const steps = block.querySelector('.steps'); steps?.scrollIntoView({ block: 'center' }); steps?.querySelector('[aria-pressed="true"]')?.focus(); });
   detail.append(bar);
   detail.classList.add('has-actbar');

@@ -166,16 +166,17 @@ export class CrmRepository{
     });
   }
 
-  async addActivity(opportunityId,{activity_type,occurred_at,summary,result=null,next_follow_up_at=null},actor,scope=null){
+  // channel_address (migration 083): E.164 WhatsApp number of a click-to-chat, already normalised by the service.
+  async addActivity(opportunityId,{activity_type,occurred_at,summary,result=null,next_follow_up_at=null,channel_address=null},actor,scope=null){
     const merchantId=scope?.merchantId??null;
     return this.transaction(async client=>{
       const opportunity=await this.opportunity(client,opportunityId,scope);
       const state=await this.lockState(client,opportunity,actor,merchantId);
       const activity=(await client.query(`INSERT INTO leadgen.opportunity_activities
-          (company_id,opportunity_snapshot_id,activity_type,owner_identity,due_at,details,idempotency_key,occurred_at,recorded_by,merchant_id)
-        VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$4,$9) RETURNING *`,
+          (company_id,opportunity_snapshot_id,activity_type,owner_identity,due_at,details,idempotency_key,occurred_at,recorded_by,merchant_id,channel_address)
+        VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$4,$9,$10) RETURNING *`,
         [opportunity.company_id,state.opportunity_snapshot_id,activity_type,actor,next_follow_up_at,
-          JSON.stringify({summary,result,channel:activity_type}),`crm:manual:${randomUUID()}`,occurred_at,merchantId])).rows[0];
+          JSON.stringify({summary,result,channel:activity_type}),`crm:manual:${randomUUID()}`,occurred_at,merchantId,channel_address])).rows[0];
       if(next_follow_up_at)await client.query(`UPDATE leadgen.opportunity_crm_states SET next_action_due_at=$2,version=version+1,updated_at=now()
         WHERE id=$1`,[state.id,next_follow_up_at]);
       await client.query(`INSERT INTO leadgen.crm_sync_outbox(company_id,operation,payload,idempotency_key,sync_status,next_attempt_at,merchant_id)
@@ -190,13 +191,14 @@ export class CrmRepository{
     const owner=scope?.restrict?scope.merchantId:null;
     return(await this.pool.query(`SELECT * FROM(
         SELECT 'ACTIVITY' kind,a.id,a.activity_type event_type,coalesce(a.occurred_at,a.created_at) occurred_at,
-          coalesce(a.recorded_by,a.owner_identity) actor,a.details->>'summary' summary,a.details->>'result' result,NULL from_stage,NULL to_stage
+          coalesce(a.recorded_by,a.owner_identity) actor,a.details->>'summary' summary,a.details->>'result' result,NULL from_stage,NULL to_stage,
+          a.channel_address
         FROM leadgen.opportunity_activities a WHERE a.company_id=$1 AND ($3::uuid IS NULL OR a.merchant_id=$3)
         UNION ALL
-        SELECT 'STAGE',h.id,'STAGE_CHANGED',h.changed_at,h.changed_by,h.note,h.lost_reason,h.from_stage,h.to_stage
+        SELECT 'STAGE',h.id,'STAGE_CHANGED',h.changed_at,h.changed_by,h.note,h.lost_reason,h.from_stage,h.to_stage,NULL
         FROM leadgen.opportunity_stage_history h WHERE h.company_id=$1 AND ($3::uuid IS NULL OR h.merchant_id=$3)
         UNION ALL
-        SELECT 'TASK',t.id,t.task_type,t.created_at,t.owner,t.details->>'title',t.task_status,NULL,NULL
+        SELECT 'TASK',t.id,t.task_type,t.created_at,t.owner,t.details->>'title',t.task_status,NULL,NULL,NULL
         FROM leadgen.sales_tasks t WHERE t.company_id=$1 AND t.record_scope='PROSPECT' AND ($3::uuid IS NULL OR t.merchant_id=$3)
       ) events ORDER BY occurred_at DESC LIMIT $2`,[companyId,limit,owner])).rows;
   }

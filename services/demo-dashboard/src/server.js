@@ -35,6 +35,10 @@ import { createPhase7QueueHandlers } from './phase7/queueHandlers.js';
 import { createPhase7Router, registerPhase7RawWebhookRoutes } from './phase7/router.js';
 import {CrmService} from './crm/service.js';
 import {createCrmRouter} from './crm/router.js';
+import {ChatChannelService} from './crm/chatChannels.js';
+import {createChatNotifyRouter} from './crm/chatNotifyRouter.js';
+import {GroupNotifyService} from './notify/groupNotify.js';
+import {createSecretBox} from './merchant/secretBox.js';
 import {createCrmStatsRouter} from './crm/statsRouter.js';
 import {FollowupSettingsService,createFollowupSettingsRouter} from './crm/followupSettings.js';
 import { createManagementAuth } from './phase7/managementAuth.js';
@@ -70,6 +74,8 @@ import {AutoFirstTouchService} from './outreach/AutoFirstTouchService.js';
 import {TwoFactorService} from './merchant/twoFactor.js';
 import {CompanyImportService} from './companies/importWizard.js';
 import {DealService} from './crm/deals.js';
+import {QuoteService} from './crm/quotes.js';
+import {SellerProfileService} from './crm/sellerProfile.js';
 import {SenderHealth} from './outreach/senderHealth.js';
 import {checkSendingDomain} from './outreach/sendingDomainCheck.js';
 import {createPhase13EmailEligibilityFactLoader} from './outreach/Phase13EmailFactLoader.js';
@@ -516,6 +522,23 @@ const enqueueAutoEvidenceEvent=(eventKey,payload={})=>phase5Queue.enqueue(PHASE5
   {schedule_source:'RECONCILIATION',reconcile_bucket:String(eventKey),batch_size:10,...payload},
   {singletonKey:`phase10:auto-evidence:event:${String(eventKey).slice(0,180)}`});
 
+// WeCom group alerts (migration 083): every process builds the service; the worker that runs
+// inbound-email-sync and crm-followup-scan calls run() after those jobs. GROUP_NOTIFY_ENABLED=false
+// turns the automatic messages off; without MERCHANT_SECRET_KEY run() skips.
+const groupNotify=new GroupNotifyService({pool,secretBox:createSecretBox(process.env.MERCHANT_SECRET_KEY),
+  fetchImpl:(...args)=>fetch(...args),log:audit});
+const groupNotifyEnabled=!/^(0|false|no|off)$/i.test(String(process.env.GROUP_NOTIFY_ENABLED??'true').trim());
+async function runGroupNotify(source){
+  if(!groupNotifyEnabled)return{status:'DISABLED'};
+  try{return await groupNotify.run();}
+  catch(error){audit('GROUP_NOTIFY_RUN_FAILED',{source,code:error?.code||'GROUP_NOTIFY_ERROR'});return{status:'FAILED',code:error?.code||'GROUP_NOTIFY_ERROR'};}
+}
+const withGroupNotify=(source,handler)=>async(...args)=>{
+  const result=await handler(...args);
+  const notify=await runGroupNotify(source);
+  return result&&typeof result==='object'&&!Array.isArray(result)?{...result,group_notify:notify}:{result,group_notify:notify};
+};
+
 let researchDirectDispatchService;
 let researchDirectExecutor;
 let searchPlanService;
@@ -573,9 +596,12 @@ const phase5Queue = createPhase5Queue({
     [PHASE5_QUEUES.RECALCULATE_COOPERATION_V3]: recalculateCooperationV3Work,
     ...autoEvidenceQueueHandlers,
     ...phase7QueueHandlers,
+    // After each inbound sync: new customer replies to the WeCom group (a notifier error never fails the sync).
+    [PHASE5_QUEUES.INBOUND_EMAIL_SYNC]:withGroupNotify('INBOUND_EMAIL_SYNC',phase7QueueHandlers[PHASE5_QUEUES.INBOUND_EMAIL_SYNC]),
     [PHASE5_QUEUES.SEND_AUTO_FIRST_TOUCH]:data=>autoFirstTouchService.sendReservation(data.reservation_id),
     // Hourly: follow-up email drafts, then reminder tasks from the reminder rules (migration 079).
-    [PHASE5_QUEUES.CRM_FOLLOWUP_SCAN]:async()=>({followups:await crmService.scanFollowups(),reminders:await crmDeals.scanReminders()}),
+    [PHASE5_QUEUES.CRM_FOLLOWUP_SCAN]:async()=>({followups:await crmService.scanFollowups(),reminders:await crmDeals.scanReminders(),
+      group_notify:await runGroupNotify('CRM_FOLLOWUP_SCAN')}),
     [PHASE5_QUEUES.CRM_FOLLOWUP_SEND]:data=>crmService.sendApprovedFollowup(data),
     [PHASE5_QUEUES.CRM_OUTBOX_DISPATCH]:()=>crmService.dispatchCrmOutbox(),
     [PHASE5_QUEUES.EXECUTE_RESEARCH_JOB]:data=>researchDirectDispatchService.execute(data)
@@ -725,7 +751,10 @@ function requireInternalToken(req, res, next) {
 
 app.use(createPhase7Router({service:phase7Service,queue:phase7QueueProxy,requireInternalToken,env:process.env,managementAuth}));
 app.use('/api/crm',createCrmStatsRouter({pool,deals:crmDeals,env:process.env,managementAuth}));
-app.use('/api/crm',createCrmRouter({service:crmService,env:process.env,managementAuth,deals:crmDeals}));
+// WhatsApp chat numbers and WeCom group alerts (migration 083); before the CRM router, own paths only.
+app.use('/api/crm',createChatNotifyRouter({chatChannels:new ChatChannelService({pool}),groupNotify,env:process.env,managementAuth}));
+app.use('/api/crm',createCrmRouter({service:crmService,env:process.env,managementAuth,deals:crmDeals,
+  quotes:new QuoteService({pool}),sellerProfile:new SellerProfileService({pool})}));
 app.use(createFollowupSettingsRouter({settings:followupSettings,managementAuth}));
 // Automation controls: GET control/status, PUT control (all on/off), PUT control/:subsystem
 // (search | email | contact_research), POST reconcile. See src/automation/router.js.
