@@ -361,3 +361,11 @@ Integration boundary: `src/llm/` (adapters, switches, tasks T1-T5, validation, l
 | Candidate | Version, license | Fit | Maintenance | Decision |
 |---|---|---|---|---|
 | [`stripe`](https://github.com/stripe/stripe-node) Node SDK / Alipay open-platform SDK [`alipay-sdk`](https://github.com/alipay/alipay-sdk-nodejs-all) | MIT / MIT | Checkout links and signed payment callbacks | Active | **Evaluated, not installed**. Online payment needs a real merchant account and callback signing keys; the provider interface in `src/merchant/payments/` is ready and the SDK goes in only after Simon picks a provider. Until then payments are recorded by the administrator |
+
+## Single-server deployment without Docker (2026-12-07)
+
+| Candidate | Version, license | Fit | Maintenance | Decision |
+|---|---|---|---|---|
+| [pm2](https://github.com/Unitech/pm2) | `7.1.1` (published 2026-10-23), AGPL-3.0 | Keeps the web process and the three workers running, restarts on crash or memory limit, one command for status and logs; needed where there is no systemd and no Docker | Very active, several releases a month | **Reuse, installed globally on the server only**, not a project dependency. Used as a separate program to run our unmodified Node processes, so its license does not reach our code. Process list in `scripts/linux/ecosystem.config.cjs` |
+| SearXNG from source | commit `22c64b8d394b680c7ea96be25f36dad14126420a` (same version as the Docker tag above), AGPL-3.0 | Same search service where Docker is unavailable; pinned `requirements*.txt`, served by its own `granian` server on 127.0.0.1 | As above | **Reuse, unmodified**, cloned to `/opt/searxng` by `sim-server.sh install`; same settings file as Docker |
+| systemd units / Docker | — | Not available in the Altare sandbox (PID 1 is `tini`, no container runtime) | — | Not used there; the compose setup stays the default where Docker exists |
