@@ -58,6 +58,9 @@ export const MERCHANT_ROUTES=[
   ['GET','^/api/merchant/provider-credentials$'],
   ['PUT','^/api/merchant/provider-credentials/(tavily|exa|brave|dataforseo|hunter|llm)$'],
   ['POST','^/api/merchant/provider-credentials/(tavily|exa|brave|dataforseo|hunter|llm)/(test|revoke)$'],
+  // 084: online payment (plans, start a checkout, poll its result) and business-card scan.
+  ['GET','^/api/merchant/billing$'],['POST','^/api/merchant/billing/checkout$'],['GET',`^/api/merchant/billing/checkouts/${UUID}$`],
+  ['POST','^/api/manual-companies/card-scan$'],
   ['POST','^/api/translate$'],['GET','^/api/translate/languages$'],
   // Batch 3: the merchant's own model-assist switch and review queue (own work only, enforced in llm/router.js).
   ['GET','^/api/merchant/model-assist(/review)?$'],['PUT','^/api/merchant/model-assist$'],
