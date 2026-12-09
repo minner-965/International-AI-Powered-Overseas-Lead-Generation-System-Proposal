@@ -7,6 +7,7 @@ import { managementRequest } from '../../phase7-ui.js';
 import { toast } from './toast.js';
 import { FLAG_NAMES } from './sales-reports.js';
 import { mountQuotesCard } from './quotes.js';
+import { mountCompanySignals } from './company-signals.js';
 
 export const CURRENCIES = Object.freeze(['USD', 'EUR', 'GBP', 'AED', 'SAR', 'MXN', 'BRL', 'AUD', 'CAD', 'SGD', 'CNY']);
 const GRADES = Object.freeze({ A: ['重点', 'Key'], B: ['良好', 'Good'], C: ['一般', 'Normal'], D: ['较低', 'Low'] });
@@ -72,6 +73,8 @@ export async function mountDealCard(host, companyId) {
   host.append(slot);
   // 报价单与形式发票 sits right after the deal card (quotes.js, migration 083).
   void mountQuotesCard(host, companyId);
+  // 客户信号 (website activity, import records; migration 085) after the quotes card.
+  void mountCompanySignals(host, companyId);
   let deal;
   try { deal = await managementRequest(`/api/crm/companies/${encodeURIComponent(companyId)}/deal`); }
   catch { slot.innerHTML = ''; return; }

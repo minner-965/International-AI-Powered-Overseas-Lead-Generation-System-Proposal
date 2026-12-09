@@ -4576,3 +4576,24 @@ dialog.sheet.v4-quote-sheet { width: min(900px, calc(100vw - 24px)); overflow-y:
   .v4-pay-table .btn { min-height: 44px; }
 }
 /* ---- end 084 online payment ---- */
+
+/* 085: buyer signals card and market ranking */
+.v4-signals .v4-key-row { flex-wrap: wrap; }
+.v4-signals .v4-key-row .t small { display: block; }
+.v4-signals q { color: var(--text-2); }
+.v4-signals .ph .pill { white-space: nowrap; }
+.v4-signals .v4-key-row .t b { white-space: normal; overflow: visible; }
+.v4-signals .v4-mini-list li { padding: 4px 0; }
+.v4-signals .v4-key-row .t { flex: 1 1 320px; }
+.v4-market-ranking { margin-top: 16px; }
+.v4-rank-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.v4-rank-row { display: grid; grid-template-columns: 28px minmax(0, 1.2fr) minmax(80px, 1fr) minmax(0, 1.2fr); align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.v4-rank-row .n { color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right; }
+.v4-rank-row .t, .v4-rank-row .v { min-width: 0; }
+.v4-rank-row .t b, .v4-rank-row .v b { display: block; }
+.v4-rank-row small { display: block; color: var(--text-3); font-size: 12px; }
+.v4-rank-row .v { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .v4-rank-row { grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); }
+  .v4-rank-row .v4-bar { grid-column: 2 / -1; grid-row: 2; }
+}

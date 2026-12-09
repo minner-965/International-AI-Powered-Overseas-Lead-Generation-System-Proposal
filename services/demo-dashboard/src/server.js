@@ -40,6 +40,8 @@ import {createChatNotifyRouter} from './crm/chatNotifyRouter.js';
 import {GroupNotifyService} from './notify/groupNotify.js';
 import {createSecretBox} from './merchant/secretBox.js';
 import {createCrmStatsRouter} from './crm/statsRouter.js';
+import {createSignalsRouter} from './signals/router.js';
+import {SignalService} from './signals/service.js';
 import {FollowupSettingsService,createFollowupSettingsRouter} from './crm/followupSettings.js';
 import { createManagementAuth } from './phase7/managementAuth.js';
 import { ResearchWorkbenchService } from './research/ResearchWorkbenchService.js';
@@ -753,6 +755,8 @@ function requireInternalToken(req, res, next) {
 
 app.use(createPhase7Router({service:phase7Service,queue:phase7QueueProxy,requireInternalToken,env:process.env,managementAuth}));
 app.use('/api/crm',createCrmStatsRouter({pool,deals:crmDeals,env:process.env,managementAuth}));
+// Trade and website signals (migration 085): website activity, US import records, market ranking.
+app.use('/api/signals',createSignalsRouter({service:new SignalService({pool,credentials:credentialStore,env:process.env}),env:process.env,managementAuth}));
 // WhatsApp chat numbers and WeCom group alerts (migration 083); before the CRM router, own paths only.
 app.use('/api/crm',createChatNotifyRouter({chatChannels:new ChatChannelService({pool}),groupNotify,env:process.env,managementAuth}));
 app.use('/api/crm',createCrmRouter({service:crmService,env:process.env,managementAuth,deals:crmDeals,

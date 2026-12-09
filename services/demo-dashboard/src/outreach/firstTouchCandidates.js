@@ -5,13 +5,18 @@
 // Plan C5: companies that cannot be sent to (no usable mailbox, suppressed, already contacted by this
 // sender) are removed BEFORE the batch limit, so a page of unusable companies can no longer starve
 // the eligible ones behind it. The rest are ordered band -> buyer model -> company size (medium first)
-// -> import evidence -> contact readiness, not by company name.
+// -> import evidence (incl. import records, 085) -> website activity (085) -> contact readiness, not by company name.
 
 const BAND_ORDER=`CASE p.opportunity_pool_band WHEN 'PRECISION' THEN 1 WHEN 'RELEVANT' THEN 2 ELSE 3 END`;
 const BUYER_ORDER=`CASE buyer.buyer_model WHEN 'DIRECT_END_BUYER' THEN 1 WHEN 'DISTRIBUTION_BUYER' THEN 2 WHEN 'UNCLEAR_INTERMEDIARY' THEN 3 ELSE 4 END`;
 const SIZE_ORDER=`CASE lower(coalesce(c.company_size_band,'unknown')) WHEN 'medium' THEN 1 WHEN 'small' THEN 2 WHEN 'large' THEN 3 WHEN 'micro' THEN 4 WHEN 'enterprise' THEN 5 ELSE 6 END`;
 const IMPORT_ORDER=`CASE WHEN EXISTS(SELECT 1 FROM leadgen.company_verification_evidence e WHERE e.company_id=c.id AND e.evidence_type='IMPORTER')
-      OR EXISTS(SELECT 1 FROM leadgen.prospect_category_observations o WHERE o.company_id=c.id AND o.observation_type='IMPORT_ACTIVITY') THEN 0 ELSE 1 END`;
+      OR EXISTS(SELECT 1 FROM leadgen.prospect_category_observations o WHERE o.company_id=c.id AND o.observation_type='IMPORT_ACTIVITY')
+      OR EXISTS(SELECT 1 FROM (SELECT i.status,i.shipments_total FROM leadgen.company_import_signals i WHERE i.company_id=c.id ORDER BY i.checked_at DESC,i.id DESC LIMIT 1) imp
+        WHERE imp.status='MATCHED' AND coalesce(imp.shipments_total,0)>0) THEN 0 ELSE 1 END`;
+// Website activity (migration 085): an active site first, a dormant or unreachable one last; never excluded.
+const WEBSITE_ORDER=`coalesce((SELECT CASE w.activity_level WHEN 'ACTIVE' THEN 0 WHEN 'RECENT' THEN 1 WHEN 'DORMANT' THEN 3 WHEN 'UNREACHABLE' THEN 3 ELSE 2 END
+      FROM leadgen.company_website_signals w WHERE w.company_id=c.id ORDER BY w.checked_at DESC,w.id DESC LIMIT 1),2)`;
 
 // A mailbox-verified, active, unsuppressed email route of the company (outreach recipient or
 // decision-maker contact). Domain / published-on-site checks stay in the eligibility gate.
@@ -46,7 +51,7 @@ function candidateSql({from,ownerWhere,owner,limitParam}){
         AND NOT EXISTS(SELECT 1 FROM leadgen.outbound_messages m WHERE m.company_id=c.id AND ${owner('m')}
           AND (m.sent_at IS NOT NULL OR m.transport_status='SMTP_ACCEPTED' OR m.send_status IN('PROVIDER_ACCEPTED','DELIVERED','AMBIGUOUS','SENDING','QUEUED')))
         AND ${USABLE_ROUTE}
-      ORDER BY ${BAND_ORDER},${BUYER_ORDER},${SIZE_ORDER},${IMPORT_ORDER},${CONTACT_ORDER},
+      ORDER BY ${BAND_ORDER},${BUYER_ORDER},${SIZE_ORDER},${IMPORT_ORDER},${WEBSITE_ORDER},${CONTACT_ORDER},
         p.observed_at DESC,p.company_id LIMIT ${limitParam}`;
 }
 

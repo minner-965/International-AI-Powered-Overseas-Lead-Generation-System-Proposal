@@ -64,7 +64,7 @@ test('B9 resolver precedence: merchant key, else SIM key, else environment; merc
 });
 
 test('B9 catalog: merchants may add billed-per-account providers only; Feishu and translation are SIM-only',()=>{
-  assert.deepEqual([...MERCHANT_PROVIDER_KEYS].sort(),['brave','dataforseo','exa','hunter','llm','tavily']);
+  assert.deepEqual([...MERCHANT_PROVIDER_KEYS].sort(),['brave','dataforseo','exa','hunter','importyeti','llm','tavily']);
   assert.equal(PROVIDERS.feishu.scope,'SIM');assert.equal(PROVIDERS.translate.scope,'SIM');
   const store=new MemoryStore({},{});
   assert.throws(()=>store.scopeCheck('feishu',MERCHANT),{code:'CREDENTIAL_SIM_ONLY'});

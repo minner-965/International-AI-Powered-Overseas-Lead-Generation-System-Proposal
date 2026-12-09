@@ -56,11 +56,12 @@ export const MERCHANT_ROUTES=[
   ['GET','^/api/first-touch/test-sends$'],['POST','^/api/first-touch/test-sends(/preview)?$'],
   // B7/B9: the merchant's own API keys and translation suggestions.
   ['GET','^/api/merchant/provider-credentials$'],
-  ['PUT','^/api/merchant/provider-credentials/(tavily|exa|brave|dataforseo|hunter|llm)$'],
-  ['POST','^/api/merchant/provider-credentials/(tavily|exa|brave|dataforseo|hunter|llm)/(test|revoke)$'],
+  ['PUT','^/api/merchant/provider-credentials/(tavily|exa|brave|dataforseo|hunter|importyeti|llm)$'],
+  ['POST','^/api/merchant/provider-credentials/(tavily|exa|brave|dataforseo|hunter|importyeti|llm)/(test|revoke)$'],
   // 084: online payment (plans, start a checkout, poll its result) and business-card scan.
   ['GET','^/api/merchant/billing$'],['POST','^/api/merchant/billing/checkout$'],['GET',`^/api/merchant/billing/checkouts/${UUID}$`],
   ['POST','^/api/manual-companies/card-scan$'],
+  ['GET','^/api/signals/(categories)$'],['GET',`^/api/signals/companies/${UUID}$`],['POST',`^/api/signals/companies/${UUID}/(website|imports)$`],['POST','^/api/signals/(websites|market-ranking)$'],
   ['POST','^/api/translate$'],['GET','^/api/translate/languages$'],
   // Batch 3: the merchant's own model-assist switch and review queue (own work only, enforced in llm/router.js).
   ['GET','^/api/merchant/model-assist(/review)?$'],['PUT','^/api/merchant/model-assist$'],

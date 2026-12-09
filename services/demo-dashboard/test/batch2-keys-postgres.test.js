@@ -138,7 +138,7 @@ test('B9 API: no plaintext in responses, merchant isolation, precedence, SIM-onl
       r=await call('PUT','/api/admin/provider-credentials/feishu',{user:admin,body:{values:{app_secret:secrets[1],app_id:'cli_a1b2c3d4'}}});
       assert.equal(r.status,200);
       r=await call('GET','/api/admin/provider-credentials',{user:admin});
-      assert.equal(r.body.search_spend_mode,'FREE_ONLY');assert.equal(r.body.items.length,8);
+      assert.equal(r.body.search_spend_mode,'FREE_ONLY');assert.equal(r.body.items.length,10); // 8 + importyeti, comtrade (085)
       assert.equal(r.body.items.find(item=>item.provider==='tavily').usage.enabled,true);
       // Merchants cannot use the admin endpoints, nor set SIM-only providers.
       assert.equal((await call('GET','/api/admin/provider-credentials',{user:userA})).status,403);

@@ -11,7 +11,7 @@ import { toast } from './toast.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const send = (url, body, method = 'POST') => managementRequest(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-const GROUPS = Object.freeze([['search', '搜索', 'Search'], ['email', '邮箱核验', 'Email check'], ['llm', '模型', 'Model'], ['translate', '翻译', 'Translation'], ['crm', '客户表格同步', 'CRM sync']]);
+const GROUPS = Object.freeze([['search', '搜索', 'Search'], ['email', '邮箱核验', 'Email check'], ['trade', '外贸数据', 'Trade data'], ['llm', '模型', 'Model'], ['translate', '翻译', 'Translation'], ['crm', '客户表格同步', 'CRM sync']]);
 // Model choices (Simon 2026-10-27): a cloud model is the default (Claude Haiku preselected); a local
 // Ollama model is an optional choice for SIM's own machine only (never offered to merchants).
 export const LLM_CHOICES = Object.freeze([

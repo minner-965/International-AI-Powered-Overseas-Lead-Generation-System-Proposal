@@ -126,7 +126,8 @@ export class WebsiteReachabilityChecker {
       const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
       const base = {
         requested_url: requestedUrl, final_url: response.url || current, http_status: response.status,
-        content_type: contentType || null, robots_allowed: robotsAllowed, captured_at: capturedAt
+        content_type: contentType || null, robots_allowed: robotsAllowed, captured_at: capturedAt,
+        last_modified: response.headers.get('last-modified') || null
       };
       if (!response.ok) {
         await cancelResponseBody(response);

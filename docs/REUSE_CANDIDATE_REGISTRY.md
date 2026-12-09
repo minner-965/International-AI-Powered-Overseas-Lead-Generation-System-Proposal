@@ -407,3 +407,15 @@ Integration boundary: `src/companies/cardScan.js` (service, image checks by magi
 - @tabler/icons-webfont 3.46.0 → 3.56.0: it no longer pulls the font build chain (svgtofont, ttf2woff2, node-gyp, tar); every icon class used in `public/` still exists.
 - exceljs 4.4.0 is the latest release, so its old dependencies are overridden: unzipper 0.12.5 (Zip Slip fix) and glob 15.0.3. archiver stays 5.3.2 (archiver 7 breaks the exceljs streaming writer); archiver only loads glob for `archive.glob()`, which exceljs never calls. Excel write, read, streaming read and streaming write checked after the change.
 - css-tree 3.2.1 (MIT) added as a dev dependency: the CL11 CSS audit used it but only had it through the removed font build chain.
+
+## Buyer signals (2026-12-09, migration 085)
+
+| Candidate | Decision | Why |
+|---|---|---|
+| UN Comtrade API (UN, free; public preview without a key, free subscription key optional) | **Used over plain fetch** | Official yearly customs statistics by HS code, reporter and partner. Verified live: `GET https://comtradeapi.un.org/public/v1/preview/C/A/HS?reporterCode=784,484&partnerCode=156,0&cmdCode=6204&flowCode=M&period=2023` returns `data[]` with `reporterCode`, `partnerCode`, `cmdCode`, `refYear`, `primaryValue`, `netWgt`. Reporter codes vendored from `files/v1/app/reference/Reporters.json` into `src/signals/comtradeReporters.js` (hash in the file). No SDK needed. |
+| comtradeapicall (UN's Python package) | Not used | Python; the REST call is two lines in Node. |
+| ImportYeti API (paid, `data.importyeti.com/v1.0`, header `IYApiKey`; search free, company profile 1 credit) | **Used over plain fetch** | US bills of lading per importer. Documentation site refuses automated reading, so response field names are parsed defensively and flagged FIELDS_UNRECOGNIZED rather than guessed; to be checked with a real account. |
+| Third-party ImportYeti scrapers (ReefAPI, API.SH, Apify actors) | Not used | Unofficial scraping of a site whose terms we have not reviewed. |
+| Website activity: own code on the existing `WebsiteReachabilityChecker` + cheerio | **Used** | Reuses the crawler's public-address guard, size/time limits and robots.txt parser; adds sitemap `<lastmod>`, copyright year and careers-page buying roles. No crawler framework needed for ≤8 requests per company. |
+| BuiltWith / Wappalyzer / SimilarWeb | Not used | Paid or rate-limited traffic/tech data; not needed for "is the site alive and updated". |
+

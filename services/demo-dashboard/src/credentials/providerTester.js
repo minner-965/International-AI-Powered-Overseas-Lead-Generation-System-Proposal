@@ -26,6 +26,9 @@ export function testRequest(provider,values,env={}){
     case 'hunter':return{url:'https://api.hunter.io/v2/account',init:{headers:{accept:'application/json','x-api-key':values.api_key}}};
     case 'feishu':return{url:`${trimSlash(env.FEISHU_BASE_URL||'https://open.feishu.cn')}/open-apis/auth/v3/tenant_access_token/internal`,
       init:{method:'POST',headers:{'content-type':'application/json; charset=utf-8'},body:JSON.stringify({app_id:values.app_id,app_secret:values.app_secret})},check:json=>json?.code===0};
+    case 'importyeti':return{url:'https://data.importyeti.com/v1.0/company/search?name=test&page_size=1',init:{headers:{accept:'application/json',IYApiKey:values.api_key}}};
+    case 'comtrade':return values.api_key?{url:'https://comtradeapi.un.org/data/v1/get/C/A/HS?reporterCode=784&partnerCode=156&cmdCode=6204&flowCode=M&period=2023',
+      init:{headers:{accept:'application/json','Ocp-Apim-Subscription-Key':values.api_key}}}:null;
     case 'translate':return{url:`${trimSlash(values.base_url)}/languages`,init:{headers:{accept:'application/json'}},check:json=>Array.isArray(json)};
     case 'llm':{
       const base=llmBaseUrl(values);

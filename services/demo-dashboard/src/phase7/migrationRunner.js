@@ -68,6 +68,7 @@ export const CRM_FOLLOWUP_RULES_MIGRATION_KEY = '081_crm_followup_rules.sql';
 export const MERCHANT_ONBOARDING_MIGRATION_KEY = '082_merchant_onboarding.sql';
 export const QUOTES_CHAT_NOTIFY_MIGRATION_KEY = '083_quotes_chat_notify.sql';
 export const ONLINE_PAYMENT_SYSTEM_MAIL_MIGRATION_KEY = '084_online_payment_system_mail.sql';
+export const TRADE_WEBSITE_SIGNALS_MIGRATION_KEY = '085_trade_website_signals.sql';
 const projectRoot = process.env.DPV_PROJECT_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const defaultPath = path.resolve(projectRoot, 'database/migrations', PHASE7_MIGRATION_KEY);
@@ -129,6 +130,7 @@ const crmFollowupRulesPath = path.resolve(projectRoot,'database/migrations',CRM_
 const merchantOnboardingPath = path.resolve(projectRoot,'database/migrations',MERCHANT_ONBOARDING_MIGRATION_KEY);
 const quotesChatNotifyPath = path.resolve(projectRoot,'database/migrations',QUOTES_CHAT_NOTIFY_MIGRATION_KEY);
 const onlinePaymentSystemMailPath = path.resolve(projectRoot,'database/migrations',ONLINE_PAYMENT_SYSTEM_MAIL_MIGRATION_KEY);
+const tradeWebsiteSignalsPath = path.resolve(projectRoot,'database/migrations',TRADE_WEBSITE_SIGNALS_MIGRATION_KEY);
 // Verifications of migrations 070+ (looked up before the older chain below).
 const lateVerifier = key => ({
   [MANUAL_COMPANIES_MIGRATION_KEY]: verifyManualCompaniesMigration,
@@ -145,7 +147,8 @@ const lateVerifier = key => ({
   [CRM_FOLLOWUP_RULES_MIGRATION_KEY]: verifyCrmFollowupRulesMigration,
   [MERCHANT_ONBOARDING_MIGRATION_KEY]: verifyMerchantOnboardingMigration,
   [QUOTES_CHAT_NOTIFY_MIGRATION_KEY]: verifyQuotesChatNotifyMigration,
-  [ONLINE_PAYMENT_SYSTEM_MAIL_MIGRATION_KEY]: verifyOnlinePaymentSystemMailMigration
+  [ONLINE_PAYMENT_SYSTEM_MAIL_MIGRATION_KEY]: verifyOnlinePaymentSystemMailMigration,
+  [TRADE_WEBSITE_SIGNALS_MIGRATION_KEY]: verifyTradeWebsiteSignalsMigration
 })[key] || null;
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -930,7 +933,10 @@ export async function applyPhase7Migrations(options = {}) {
   const onlinePaymentSystemMail=await applyPhase7Migration({...options,
     migrationPath:options.onlinePaymentSystemMailMigrationPath||onlinePaymentSystemMailPath,
     appliedBy:options.appliedBy||'dpv-online-payment-system-mail-migration-runner'});
-  return {onlinePaymentSystemMail,quotesChatNotify,merchantOnboarding,crmFollowupRules,companyImportRuns,crmDealHealth,twoFactor,senderHealth,replyCorrelationAliases,llmAssist,scoringAccuracy,leadEnrichmentAttempts,followupSettings,providerCredentials,manualCompanies,merchantSendingSafety,splitAutomationControls,loginHardening,merchantAccounts,globalMarketsCategoriesSearchCost,crmFollowupPipeline,cleanupOptionalCatalog,base,hardening,roleHardening,contactReady,
+  const tradeWebsiteSignals=await applyPhase7Migration({...options,
+    migrationPath:options.tradeWebsiteSignalsMigrationPath||tradeWebsiteSignalsPath,
+    appliedBy:options.appliedBy||'dpv-trade-website-signals-migration-runner'});
+  return {tradeWebsiteSignals,onlinePaymentSystemMail,quotesChatNotify,merchantOnboarding,crmFollowupRules,companyImportRuns,crmDealHealth,twoFactor,senderHealth,replyCorrelationAliases,llmAssist,scoringAccuracy,leadEnrichmentAttempts,followupSettings,providerCredentials,manualCompanies,merchantSendingSafety,splitAutomationControls,loginHardening,merchantAccounts,globalMarketsCategoriesSearchCost,crmFollowupPipeline,cleanupOptionalCatalog,base,hardening,roleHardening,contactReady,
     realOpportunity:{...realOpportunity,status:realOpportunity.status},categoryScope,phase10Audit,phase10CategoryOpportunity,
     phase10OrchestratorDiagnostics,phase10ResearchDirectQueue,phase10ProviderUsageProjection,phase10ProviderUsageExport,
     phase10AutoEvidenceStrategy,phase10AutoEvidenceCheckpoint,phase10TavilyFairBudget,phase10CommercialProductFit,
@@ -1023,6 +1029,14 @@ export async function verifyMerchantOnboardingMigration(client){
     EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='merchant_applications_guard') application_guard`)).rows[0]||{};
   if(!row.applications||!row.payments||!row.payment_guard||!row.application_guard)throw new Error('Merchant onboarding migration verification failed');
   return{merchant_onboarding:true};
+}
+
+export async function verifyTradeWebsiteSignalsMigration(client){
+  const row=(await client.query(`SELECT to_regclass('leadgen.trade_market_stats') stats,to_regclass('leadgen.company_import_signals') imports,
+    to_regclass('leadgen.company_website_signals') websites,
+    (SELECT count(*)::int FROM pg_trigger WHERE tgname IN('trade_market_stats_history_guard','company_import_signals_history_guard','company_website_signals_history_guard')) guards`)).rows[0]||{};
+  if(!row.stats||!row.imports||!row.websites||row.guards!==3)throw new Error('Trade and website signals migration verification failed');
+  return{trade_website_signals:true};
 }
 
 export async function verifyOnlinePaymentSystemMailMigration(client){

@@ -21,6 +21,10 @@ export const PROVIDERS=Object.freeze({
       field('bitable_app_token','FEISHU_BITABLE_APP_TOKEN',{zh:'多维表 Token',en:'Base token'}),field('bitable_table_id','FEISHU_BITABLE_TABLE_ID',{secret:false,zh:'数据表 ID',en:'Table ID'})]}),
   translate:Object.freeze({key:'translate',group:'translate',scope:'SIM',zh:'翻译服务',en:'Translation service',
     fields:[field('base_url','LIBRETRANSLATE_URL',{secret:false,zh:'服务地址',en:'Service URL'}),field('api_key','LIBRETRANSLATE_API_KEY',{zh:'API 密钥（可选）',en:'API key (optional)',optional:true})]}),
+  importyeti:Object.freeze({key:'importyeti',group:'trade',scope:'BOTH',zh:'ImportYeti 进口记录',en:'ImportYeti import records',
+    fields:[field('api_key','IMPORTYETI_API_KEY',{zh:'API 密钥',en:'API key'})]}),
+  comtrade:Object.freeze({key:'comtrade',group:'trade',scope:'SIM',zh:'UN Comtrade 贸易统计',en:'UN Comtrade trade statistics',
+    fields:[field('api_key','COMTRADE_API_KEY',{zh:'API 密钥（可选，不填用公开接口）',en:'API key (optional; the public endpoint works without one)',optional:true})]}),
   llm:Object.freeze({key:'llm',group:'llm',scope:'BOTH',zh:'低成本模型',en:'Low-cost model',
     fields:[field('provider','LLM_PROVIDER',{secret:false,zh:'服务商',en:'Provider'}),field('base_url','LLM_BASE_URL',{secret:false,zh:'接口地址',en:'Base URL',optional:true}),
       field('model','LLM_MODEL',{secret:false,zh:'模型名称',en:'Model'}),field('api_key','LLM_API_KEY',{zh:'API 密钥',en:'API key'})]})
