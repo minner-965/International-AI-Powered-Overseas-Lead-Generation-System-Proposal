@@ -33,6 +33,8 @@ async function withDatabase({template=null}={},run){
   }finally{await admin.end();}
   const url=new URL(adminUrl);url.pathname=`/${name}`;
   const pool=new pg.Pool({connectionString:url.toString(),max:6});
+  // The forced DROP at cleanup can reach a client that is still closing; that notice is not a test failure.
+  pool.on('error',()=>{});
   try{return await run(pool);}
   finally{
     await pool.end();

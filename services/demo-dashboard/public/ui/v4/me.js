@@ -6,6 +6,7 @@ import { viewTip, tip } from './tooltips.js';
 import { session, sessionReady, viewAllowed, trialDaysLeft } from './session.js';
 import { statusPill, dateText, roleText } from './account.js';
 import { toast } from './toast.js';
+import { mountBilling } from './billing.js';
 
 const groups = [
   ['我的账户', 'Account', [['mailbox', '绑定发信邮箱', 'Sending mailbox', 'mail-cog', 'b'], ['scope', '我的业务范围', 'Business scope', 'target', 'g'], ['api-keys', '接口密钥', 'API keys', 'key', 'n']]],
@@ -43,7 +44,10 @@ function render(user) {
   const root = document.querySelector('#me-root');
   if (!root) return;
   const menu = groups.map(([zh, en, items]) => [zh, en, items.filter(([view]) => viewAllowed(view, user))]).filter(([, , items]) => items.length);
-  root.innerHTML = `${accountMarkup(user, { authEnabled: session.authEnabled })}${session.authEnabled ? twoFactorCardMarkup(user) : ''}${menu.map(([zh, en, items]) => `<h3 class="m-gt">${bi(zh, en)}</h3><ul class="m-list m-group">${items.map(([view, izh, ien, icon, tone]) => `<li><a class="m-menu" href="#${view}" data-open-view="${view}"${viewTip(view)}><span class="m-ico sm ${tone}"><i class="ti ti-${icon}" aria-hidden="true"></i></span><span class="t">${esc(izh)}<small>${esc(ien)}</small></span><span class="r"><i class="ti ti-chevron-right" aria-hidden="true"></i></span></a></li>`).join('')}</ul>`).join('')}`;
+  // Merchants: the billing card (billing.js) sits right under the account card.
+  const billing = user?.role === 'MERCHANT' && user.merchant ? '<div data-billing-slot></div>' : '';
+  root.innerHTML = `${accountMarkup(user, { authEnabled: session.authEnabled })}${billing}${session.authEnabled ? twoFactorCardMarkup(user) : ''}${menu.map(([zh, en, items]) => `<h3 class="m-gt">${bi(zh, en)}</h3><ul class="m-list m-group">${items.map(([view, izh, ien, icon, tone]) => `<li><a class="m-menu" href="#${view}" data-open-view="${view}"${viewTip(view)}><span class="m-ico sm ${tone}"><i class="ti ti-${icon}" aria-hidden="true"></i></span><span class="t">${esc(izh)}<small>${esc(ien)}</small></span><span class="r"><i class="ti ti-chevron-right" aria-hidden="true"></i></span></a></li>`).join('')}</ul>`).join('')}`;
+  if (billing) mountBilling(root.querySelector('[data-billing-slot]'));
 }
 
 if (typeof document !== 'undefined') {

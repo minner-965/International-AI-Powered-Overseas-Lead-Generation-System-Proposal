@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # SIM on one Linux server without Docker (Ubuntu, run as root). See runbooks/LINUX_SERVER.md.
 #   sim-server.sh install     packages, npm dependencies, SearXNG, pm2, .env
+#                             moving an existing system: SIM_FROM_ENV=<old .env or bundle env/ folder> carries
+#                             MERCHANT_SECRET_KEY, SESSION_SECRET, tokens and API keys over (required, or the
+#                             encrypted mailbox passwords, 2FA secrets and API keys in the database are unreadable)
 #   sim-server.sh db-init     create the PostgreSQL cluster, role and database, run every migration file
 #   sim-server.sh migrate     record or apply migrations through the project's migration runner
 #   sim-server.sh admin       create the first administrator (asks for e-mail and password)
 #   sim-server.sh start|stop|restart|status|logs
 #   sim-server.sh update      git pull, dependencies, migrations, restart
 #   sim-server.sh autostart   start SIM on the first root login after a sandbox restart (no systemd)
-# Every step can be run again; nothing here deletes data.
+#   sim-server.sh backup      database dump + data-exchange files into SIM_BACKUP_DIR (default /opt/sim/backups, 14 days)
+#   sim-server.sh restore <dump> [--files <sim-files-*.tgz>]   replace the database with a backup or migration dump
+#   sim-server.sh export      migration bundle for a move to a cloud server (docs/deploy/CLOUD_MIGRATION.md)
+# Every step can be run again. Only `restore` replaces data, and it saves the current database first.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -20,6 +26,10 @@ SEARXNG_HOME="${SEARXNG_HOME:-/opt/searxng}"
 SEARXNG_COMMIT=22c64b8d394b680c7ea96be25f36dad14126420a   # same version as compose.yaml (2026.10.13-22c64b8d3)
 PM2_VERSION=7.1.1
 ECOSYSTEM="$REPO/scripts/linux/ecosystem.config.cjs"
+
+# Settings carried over by SIM_FROM_ENV: everything except values that describe this server's layout.
+CARRY_SKIP='^(POSTGRES_HOST|POSTGRES_PORT|POSTGRES_DB|POSTGRES_USER|POSTGRES_PASSWORD|SEARXNG_BASE_URL|LIBRETRANSLATE_URL|APP_INTERNAL_BASE_URL|N8N_ENRICHMENT_WEBHOOK_URL|N8N_CATEGORY_PROCUREMENT_WEBHOOK_URL|DASHBOARD_PORT|COMPOSE_FILE|COMPOSE_PROFILES|DATA_EXCHANGE_STAGING_DIR|DATA_EXCHANGE_EXPORT_DIR)$'
+cloud() { SIM_MODE=native SIM_ENV_FILE="$ENV_FILE" SIM_RUNTIME_DIR="$DATA_DIR/phase7" bash "$REPO/scripts/cloud/$1" "${@:2}"; }
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '错误 / Error: %s\n' "$*" >&2; exit 1; }
@@ -39,6 +49,7 @@ env_set() { # replace or append KEY=VALUE in the .env file
     sed -i "s|^$key=.*|$key=$escaped|" "$ENV_FILE"
   else printf '%s=%s\n' "$key" "$value" >> "$ENV_FILE"; fi
 }
+# shellcheck disable=SC1090
 load_env() { [ -f "$ENV_FILE" ] || die "缺少 $ENV_FILE，先运行 install"; set -a; . "$ENV_FILE"; set +a; export POSTGRES_HOST="${POSTGRES_HOST:-127.0.0.1}"; }
 psql_admin() { PGPASSWORD="$(env_get POSTGRES_PASSWORD)" psql -h 127.0.0.1 -U "$(env_get POSTGRES_USER)" -d "$(env_get POSTGRES_DB)" -v ON_ERROR_STOP=1 "$@"; }
 
@@ -64,6 +75,8 @@ cmd_install() {
 
   say "Node 依赖 / npm dependencies"
   (cd "$APP" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
+  # 名片识别语言包（下载并核对校验值）/ business-card OCR language data, checksummed
+  (cd "$APP" && npm run ocr:data --silent) || echo "!! 名片识别语言包未下载，稍后运行 cd $APP && npm run ocr:data / OCR data not downloaded; card scan stays off"
 
   say "SearXNG（免费搜索 / free search）"
   if [ ! -d "$SEARXNG_HOME/src/.git" ]; then
@@ -97,6 +110,26 @@ cmd_install() {
     env_set N8N_CATEGORY_PROCUREMENT_WEBHOOK_URL ""
     echo "已生成 / created"
   else echo "已存在，保留 / kept"; fi
+  if [ -n "${SIM_FROM_ENV:-}" ]; then
+    say "沿用旧系统的密钥和设置 / carry over settings from $SIM_FROM_ENV"
+    local sources=() f line key value n=0
+    if [ -d "$SIM_FROM_ENV" ]; then
+      # Same precedence as compose.yaml: the env_file values, then the root .env on top.
+      for f in .env.phase2 .env.phase7-api .env.phase7-outreach .env.phase12-manual-outreach .env; do [ -f "$SIM_FROM_ENV/$f" ] && sources+=("$SIM_FROM_ENV/$f"); done
+    else sources=("$SIM_FROM_ENV"); fi
+    [ "${#sources[@]}" -gt 0 ] || die "$SIM_FROM_ENV 里没有 .env 文件"
+    for f in "${sources[@]}"; do
+      while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"; line="${line#$'\xEF\xBB\xBF'}"
+        [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+        key="${BASH_REMATCH[1]}"; value="${BASH_REMATCH[2]}"
+        [[ "$key" =~ $CARRY_SKIP ]] && continue
+        env_set "$key" "$value"; n=$((n+1))
+      done < "$f"
+    done
+    [ -n "$(env_get MERCHANT_SECRET_KEY)" ] || die "旧设置里没有 MERCHANT_SECRET_KEY，不能继续"
+    echo "已沿用 / carried over: $n 项（含 MERCHANT_SECRET_KEY、SESSION_SECRET）"
+  fi
   # A value already set is never replaced: that would sign everyone out and make saved mailbox passwords unreadable.
   for key in SESSION_SECRET MERCHANT_SECRET_KEY SEARXNG_SECRET; do
     current="$(env_get "$key")"
@@ -195,6 +228,8 @@ cmd_status() {
 cmd_update() {
   say "拉取代码 / git pull"; git -C "$REPO" pull --ff-only
   say "Node 依赖 / npm dependencies"; (cd "$APP" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
+  # 名片识别语言包（下载并核对校验值）/ business-card OCR language data, checksummed
+  (cd "$APP" && npm run ocr:data --silent) || echo "!! 名片识别语言包未下载，稍后运行 cd $APP && npm run ocr:data / OCR data not downloaded; card scan stays off"
   cmd_migrate
   cmd_start
 }
@@ -222,5 +257,8 @@ case "${1:-}" in
   logs) pm2 logs --lines 60 --nostream ;;
   update) cmd_update ;;
   autostart) cmd_autostart ;;
-  *) sed -n '2,10p' "$0"; exit 1 ;;
+  backup) load_env; pg_start; cloud backup.sh ;;
+  restore) [ -n "${2:-}" ] || die "用法 / usage: sim-server.sh restore <dump> [--files <tgz>]"; load_env; pg_start; cloud restore-backup.sh "${@:2}" ;;
+  export) load_env; pg_start; cloud export-bundle.sh "${@:2}" ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac

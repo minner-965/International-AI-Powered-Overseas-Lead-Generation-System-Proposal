@@ -26,6 +26,8 @@ async function withDatabase(run){
   try{await admin.query(`CREATE DATABASE ${name}`);}finally{await admin.end();}
   const url=new URL(adminUrl);url.pathname=`/${name}`;
   const pool=new pg.Pool({connectionString:url.toString(),max:8});
+  // The forced DROP at cleanup can reach a client that is still closing; that notice is not a test failure.
+  pool.on('error',()=>{});
   try{
     for(const file of (await readdir(migrations)).filter(file=>/^\d{3}_.*\.sql$/.test(file)).sort())
       await pool.query(await readFile(path.join(migrations,file),'utf8'));

@@ -1,6 +1,7 @@
 # SIM on one Linux server without Docker
 
-For a single Ubuntu server or sandbox where Docker is not available (tested on an Altare
+For a cloud server with Docker use `docs/deploy/CLOUD_MIGRATION.md` (scripts/cloud/) instead.
+This page is for a single Ubuntu server or sandbox where Docker is not available (tested on an Altare
 sandbox: Ubuntu 26.04, PostgreSQL 18, no systemd, 1 CPU, about 4.4 GB memory). Everything
 runs as root through `scripts/linux/sim-server.sh`; every step can be run again and none
 deletes data.
@@ -34,7 +35,25 @@ bash scripts/linux/sim-server.sh autostart   # optional, see below
 
 `<web port>` is the port opened for the server (on Altare: console → Network → new allocation).
 The settings file is `/opt/sim/.env` (mode 600, never committed). Keep a copy of
-`MERCHANT_SECRET_KEY`: losing it makes saved mailbox passwords unreadable.
+`MERCHANT_SECRET_KEY`: losing it makes saved mailbox passwords, two-step sign-in secrets, WeCom
+webhooks, API keys and the system mailbox password unreadable.
+
+### Moving an existing system here
+
+The new install must reuse the old `MERCHANT_SECRET_KEY` (and `SESSION_SECRET`, tokens, API keys).
+Unpack the migration bundle (from `scripts/cloud/export-from-windows.ps1` or `export-bundle.sh`), then:
+
+```bash
+SIM_FROM_ENV=/root/sim-migration-<time>/env SIM_PORT=<web port> bash scripts/linux/sim-server.sh install
+bash scripts/linux/sim-server.sh db-init
+bash scripts/linux/sim-server.sh restore /root/sim-migration-<time>/db/<database>.dump --files /root/sim-migration-<time>/volumes/phase7_runtime.tgz
+bash scripts/linux/sim-server.sh start
+```
+
+`SIM_FROM_ENV` takes an old `.env` or the bundle's `env/` folder and carries every setting except
+this server's own database, port and service addresses. `restore` replaces the freshly initialised
+database (saving it first; type RESTORE to confirm), applies newer migrations, starts SIM and runs `scripts/cloud/verify.sh`
+checks, including that the key decrypts the stored secrets. Skip `admin`: the old accounts move along.
 
 ## Daily use
 
@@ -43,7 +62,13 @@ bash scripts/linux/sim-server.sh status    # processes, health, SearXNG
 bash scripts/linux/sim-server.sh logs
 bash scripts/linux/sim-server.sh update    # git pull, npm ci, migrations, restart
 bash scripts/linux/sim-server.sh restart
+bash scripts/linux/sim-server.sh backup    # database + data-exchange files to /opt/sim/backups (14 days kept)
+bash scripts/linux/sim-server.sh restore /opt/sim/backups/sim-<db>-<time>.dump [--files sim-files-<time>.tgz]
+bash scripts/linux/sim-server.sh export    # migration bundle for a move to a Docker cloud server
 ```
+
+For a nightly backup add a cron line (where cron exists):
+`17 3 * * * root bash /opt/sim/scripts/linux/sim-server.sh backup >> /var/log/sim-backup.log 2>&1`.
 
 ## Sandbox notes
 

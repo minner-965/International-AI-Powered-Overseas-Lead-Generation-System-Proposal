@@ -83,7 +83,8 @@ test('trial banner counts days left; an expired trial is read-only with a contac
   assert.match(bannerMarkup({ merchant: merchant() }, now), /data-feedback-open/);
   const expired = { merchant: merchant({ status: 'EXPIRED', read_only: true }) };
   assert.equal(isReadOnly(expired), true);
-  assert.match(bannerMarkup(expired, now), /试用已结束，请联系 SIM 开通/);
+  assert.match(bannerMarkup(expired, now), /试用已结束，可在线续费付款或联系 SIM 开通/);
+  assert.match(bannerMarkup(expired, now), /href="#me"/);
   assert.equal(bannerMarkup({ role: 'ADMIN', merchant: null }, now), '');
   assert.equal(bannerMarkup({ merchant: merchant({ status: 'ACTIVE', paid_until: '2027-06-01' }) }, now), '');
 });

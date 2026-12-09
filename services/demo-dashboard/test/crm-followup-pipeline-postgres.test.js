@@ -59,6 +59,8 @@ test('CRM pipeline migration, APIs and approved follow-ups work end to end',{ski
   await admin.query(`CREATE DATABASE ${database} TEMPLATE ${pg.escapeIdentifier?pg.escapeIdentifier(template):template}`);
   const url=new URL(adminUrl);url.pathname=`/${database}`;
   const pool=new pg.Pool({connectionString:url.toString(),max:4});
+  // The forced DROP at cleanup can reach a client that is still closing; that notice is not a test failure.
+  pool.on('error',()=>{});
   try{
     const seedClient=await pool.connect();let ids;try{ids=await seed(seedClient);}finally{seedClient.release();}
 
@@ -206,6 +208,8 @@ test('a new database built from all migration files is baselined once, then repl
   await admin.query(`CREATE DATABASE ${database}`);
   const url=new URL(adminUrl);url.pathname=`/${database}`;
   const pool=new pg.Pool({connectionString:url.toString(),max:2});
+  // The forced DROP at cleanup can reach a client that is still closing; that notice is not a test failure.
+  pool.on('error',()=>{});
   try{
     // Same order the PostgreSQL container uses for /docker-entrypoint-initdb.d.
     const directory=path.dirname(migrationPath);

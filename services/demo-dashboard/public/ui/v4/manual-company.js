@@ -9,6 +9,7 @@ import { managementRequest } from '../../phase7-ui.js';
 import { toast } from './toast.js';
 import { attachTranslateWidget } from './translate-widget.js';
 import { openQuotesSheet } from './quotes.js';
+import { openCardScan } from './card-scan.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const json = (url, body, method = 'POST') => managementRequest(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
@@ -137,12 +138,23 @@ function dialog() {
 const field = (id, zh, en, input, cls = '') => `<div class="field${cls ? ` ${cls}` : ''}"><label for="${id}">${bi(zh, en)}</label>${input}</div>`;
 const options = (map, selected = '') => Object.entries(map).map(([key, [zh, en]]) => `<option value="${esc(key)}"${key === selected ? ' selected' : ''}>${esc(zh)} / ${esc(en)}</option>`).join('');
 const sheet = (title, body, submit, submitTip, cancel = ['取消', 'Cancel']) => `<form method="dialog" class="v4-manual-form" novalidate><div class="sheet-head"><h3 id="manual-company-dialog-title">${title}</h3><button class="btn btn-icon" type="button" data-manual-close aria-label="关闭 Close"${tip('关闭，不保存', 'Close without saving')}><i class="ti ti-x" aria-hidden="true"></i></button></div><div class="sheet-body">${body}<p class="v4-form-status" role="status" aria-live="polite"></p></div><div class="sheet-foot"><button class="btn" type="button" data-manual-close${tip('关闭窗口', 'Close this window')}>${bi(...cancel)}</button>${submit ? `<button class="btn btn-primary" type="submit"${tip(...submitTip)}>${submit}</button>` : ''}</div></form>`;
-export const contactFields = (prefix = 'contact') => `<div class="form-grid">${field(`${prefix}-email`, '业务邮箱', 'Business email', `<input id="${prefix}-email" name="email" type="email" maxlength="254" autocomplete="off" placeholder="info@company.com">`)}${field(`${prefix}-kind`, '邮箱类型', 'Mailbox type', `<select id="${prefix}-kind" name="contact_kind">${options(CONTACT_KINDS, 'GENERAL')}</select>`)}${field(`${prefix}-person`, '联系人姓名（个人邮箱必填）', 'Person name (named person)', `<input id="${prefix}-person" name="person_name" maxlength="160">`)}${field(`${prefix}-dept`, '部门（可选）', 'Department (optional)', `<input id="${prefix}-dept" name="department_name" maxlength="160" placeholder="Purchasing">`)}${field(`${prefix}-source`, '邮箱出处网页（非公司域名时必填）', 'Page publishing it (if not the company domain)', `<input id="${prefix}-source" name="source_url" type="url" maxlength="500" placeholder="https://">`, 'wide')}</div>
+export const contactFields = (prefix = 'contact') => `<div class="form-grid">${field(`${prefix}-email`, '业务邮箱', 'Business email', `<input id="${prefix}-email" name="email" type="email" maxlength="254" autocomplete="off" placeholder="info@company.com">`)}${field(`${prefix}-kind`, '邮箱类型', 'Mailbox type', `<select id="${prefix}-kind" name="contact_kind">${options(CONTACT_KINDS, 'GENERAL')}</select>`)}${field(`${prefix}-person`, '联系人姓名（个人邮箱必填）', 'Person name (named person)', `<input id="${prefix}-person" name="person_name" maxlength="160">`)}${field(`${prefix}-dept`, '部门（可选）', 'Department (optional)', `<input id="${prefix}-dept" name="department_name" maxlength="160" placeholder="Purchasing">`)}${field(`${prefix}-title`, '职位（可选）', 'Job title (optional)', `<input id="${prefix}-title" name="job_title" maxlength="160" placeholder="Purchasing Manager">`)}${field(`${prefix}-source`, '邮箱出处网页（非公司域名时必填）', 'Page publishing it (if not the company domain)', `<input id="${prefix}-source" name="source_url" type="url" maxlength="500" placeholder="https://">`, 'wide')}</div>
   <p class="meta">${bi('公司公共邮箱（info@、sales@ 等）、部门邮箱或个人邮箱都可以，不要求必须是决策人。', 'A company mailbox (info@, sales@), department or named person is fine; a decision maker is not required.')}</p>`;
-const contactFrom = form => ({ email: form.email.value.trim(), contact_kind: form.contact_kind.value, person_name: form.person_name.value.trim() || undefined, department_name: form.department_name.value.trim() || undefined, source_url: form.source_url.value.trim() || undefined });
+const contactFrom = form => ({ email: form.email.value.trim(), contact_kind: form.contact_kind.value, person_name: form.person_name.value.trim() || undefined, department_name: form.department_name.value.trim() || undefined, job_title: form.job_title?.value.trim() || undefined, source_url: form.source_url.value.trim() || undefined });
 
-function open(kind, item = null) {
-  const box = dialog(); state.dialog = { kind, item }; state.opener = document.activeElement;
+/** Fills the add-company form from a scanned card (only fields the scan produced; the rest stay as chosen). */
+export function applyPrefill(form, prefill = {}) {
+  if (!form || !prefill) return;
+  const set = (name, value) => { const input = form.elements[name]; if (input && value) input.value = value; };
+  set('company_name', prefill.company_name); set('website', prefill.website); set('notes', prefill.notes);
+  if (prefill.market_code && [...(form.market_code?.options || [])].some(option => option.value === prefill.market_code)) form.market_code.value = prefill.market_code;
+  const contact = prefill.contact || {};
+  set('email', contact.email); set('person_name', contact.person_name); set('job_title', contact.job_title);
+  if (contact.email && contact.contact_kind) set('contact_kind', contact.contact_kind);
+}
+
+function open(kind, item = null, prefill = null) {
+  const box = dialog(); state.dialog = { kind, item, fromScan: Boolean(prefill) }; if (!prefill) state.opener = document.activeElement;
   const opts = state.options || {};
   if (kind === 'create') {
     const markets = (opts.markets || []).map(m => `<option value="${esc(m.code)}">${esc(m.name_zh || m.name_en)} / ${esc(m.name_en)}</option>`).join('');
@@ -172,6 +184,7 @@ function open(kind, item = null) {
     box.innerHTML = sheet(bi(`分配给商家 · ${item.company_name}`, 'Assign to merchant'), field('manual-assign', '商家', 'Merchant', `<select id="manual-assign" name="merchant_id">${merchants}</select>`), bi('分配', 'Assign'), ['把这家公司交给所选商家', 'Give this company to the merchant']);
   }
   if (kind === 'review') attachPreviewTranslation(box.querySelector('[data-manual-translate]'), item.latest_draft);
+  if (kind === 'create' && prefill) { applyPrefill(box.querySelector('form'), prefill); box.querySelector('.sheet-body')?.insertAdjacentHTML('afterbegin', `<p class="meta">${bi('已填入名片识别结果，请核对后选择公司类型、市场和类目再保存。', 'Filled in from the business card; check it, choose type, market and category, then save.')}</p>`); }
   if (!box.open) box.showModal();
   box.querySelector('input, select, textarea, button[type="submit"]')?.focus();
 }
@@ -233,6 +246,7 @@ async function submit(form) {
       const body = { company_name: form.company_name.value.trim(), website: form.website.value.trim(), company_type: form.company_type.value, market_code: form.market_code.value, category_scope_id: form.category_scope_id.value, notes: form.notes.value.trim() || undefined, ...(form.merchant_id?.value ? { merchant_id: form.merchant_id.value } : {}), ...(form.is_test?.checked ? { is_test: true } : {}), ...(contact.email ? { contact } : {}) };
       if (!body.company_name || !body.website) { show(['请填写公司名称和网址', 'Enter the company name and website']); button.disabled = false; return; }
       await json(API, body); dialog().close(); toast('企业已添加', 'Company added');
+      if (state.dialog?.fromScan) { void loadManualCompanies(); void startCardScan(state.opener, body.company_name); return; }
     } else if (kind === 'contact') {
       await json(`${API}/${encodeURIComponent(item.id)}/contacts`, contactFrom(form)); dialog().close(); toast('邮箱已添加', 'Mailbox added');
     } else if (kind === 'draft') {
@@ -262,14 +276,23 @@ async function submit(form) {
   } catch (error) { show(reasonText(error)); button.disabled = false; }
 }
 
+/** 扫描名片: open the scan sheet; its result opens the add-company form prefilled. */
+async function startCardScan(opener, added = '') {
+  if (!state.options) { try { state.options = await managementRequest(`${API}/options`); } catch { state.options = null; } }
+  state.opener = opener;
+  openCardScan({ options: state.options, opener, added, onUse: prefill => open('create', null, prefill) });
+}
+
 function mount() {
   const root = $('#manual-companies-root');
   if (!root) return;
-  root.innerHTML = `<section class="card v4-manual-card"><div class="toolbar"><label class="search inline" for="manual-companies-search"><i class="ti ti-search" aria-hidden="true"></i><span class="sr-only">搜索企业 Search companies</span><input id="manual-companies-search" type="search" autocomplete="off" placeholder="公司或域名 / Company or domain"></label><span class="grow"></span><button class="btn" type="button" data-import-open${tip('把展会名单、老客户表等 Excel / CSV 一次导入；带“编号”列的表格会补全已有企业的空白信息', 'Import a fair list or customer sheet from Excel or CSV; a sheet with the ID column fills in empty details of existing companies')}><i class="ti ti-file-spreadsheet" aria-hidden="true"></i>${bi('导入表格', 'Import spreadsheet')}</button><button class="btn" type="button" data-manual-export${tip('下载企业表格（含编号）；在 Excel 里补充后可再导入', 'Download the companies sheet (with IDs); fill it in Excel and import it again')}><i class="ti ti-download" aria-hidden="true"></i>${bi('导出表格', 'Export')}</button><button class="btn" type="button" data-first-touch-test-open${tip('用真实开发信模板给自己的邮箱发一封测试信', 'Send a test of the real first email to your own mailbox')}><i class="ti ti-mail-forward" aria-hidden="true"></i>${bi('发测试首封', 'Send test first email')}</button><button class="btn btn-primary" type="button" data-manual-create${tip('录入展会、老客户介绍等渠道认识的企业和业务邮箱', 'Add a company met at a fair or through a referral')}><i class="ti ti-plus" aria-hidden="true"></i>${bi('添加企业', 'Add company')}</button></div><div id="manual-companies-list" aria-live="polite"></div></section>`;
+  root.innerHTML = `<section class="card v4-manual-card"><div class="toolbar"><label class="search inline" for="manual-companies-search"><i class="ti ti-search" aria-hidden="true"></i><span class="sr-only">搜索企业 Search companies</span><input id="manual-companies-search" type="search" autocomplete="off" placeholder="公司或域名 / Company or domain"></label><span class="grow"></span><button class="btn" type="button" data-import-open${tip('把展会名单、老客户表等 Excel / CSV 一次导入；带“编号”列的表格会补全已有企业的空白信息', 'Import a fair list or customer sheet from Excel or CSV; a sheet with the ID column fills in empty details of existing companies')}><i class="ti ti-file-spreadsheet" aria-hidden="true"></i>${bi('导入表格', 'Import spreadsheet')}</button><button class="btn" type="button" data-manual-export${tip('下载企业表格（含编号）；在 Excel 里补充后可再导入', 'Download the companies sheet (with IDs); fill it in Excel and import it again')}><i class="ti ti-download" aria-hidden="true"></i>${bi('导出表格', 'Export')}</button><button class="btn" type="button" data-first-touch-test-open${tip('用真实开发信模板给自己的邮箱发一封测试信', 'Send a test of the real first email to your own mailbox')}><i class="ti ti-mail-forward" aria-hidden="true"></i>${bi('发测试首封', 'Send test first email')}</button><button class="btn" type="button" data-card-scan-open${tip('拍名片或选名片照片，自动识别公司、联系人、邮箱和电话，核对后添加企业', 'Photograph or choose a business card; the company, person, email and phones are read for you to check and add')}><i class="ti ti-id-badge-2" aria-hidden="true"></i>${bi('扫描名片', 'Scan business card')}</button><button class="btn btn-primary" type="button" data-manual-create${tip('录入展会、老客户介绍等渠道认识的企业和业务邮箱', 'Add a company met at a fair or through a referral')}><i class="ti ti-plus" aria-hidden="true"></i>${bi('添加企业', 'Add company')}</button></div><div id="manual-companies-list" aria-live="polite"></div></section>`;
   render();
   root.addEventListener('click', event => {
     if (event.target.closest('[data-state-retry]')) { void loadManualCompanies(); return; }
     if (event.target.closest('[data-manual-create]')) { open('create'); return; }
+    const scanButton = event.target.closest('[data-card-scan-open]');
+    if (scanButton) { void startCardScan(scanButton); return; }
     const exportButton = event.target.closest('[data-manual-export]');
     if (exportButton) {
       exportButton.disabled = true;

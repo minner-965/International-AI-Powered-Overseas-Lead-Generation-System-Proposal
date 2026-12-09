@@ -4476,3 +4476,103 @@ dialog.sheet.v4-quote-sheet { width: min(900px, calc(100vw - 24px)); overflow-y:
   .v4-quote-table td.n:nth-child(3) { grid-column: 2; } .v4-quote-table td.n:nth-child(4) { grid-column: 3; } .v4-quote-table td.n:nth-child(5) { grid-column: 4; text-align: right; font-weight: 600; }
   .v4-quote-table td.n::before { content: attr(data-label); display: block; color: var(--text-3); font-size: 11px; font-weight: 400; }
 }
+
+/* ---- System mailbox card (Settings) and application email status (Merchants), migration 084 ---- */
+.v4-sm-card > .crm-panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.v4-sm-pill { flex: none; }
+.v4-sm-form { max-width: 760px; }
+.v4-sm-form .field :is(input:not([type="checkbox"]), select) { width: 100%; min-height: 44px; font-family: inherit; }
+.v4-sm-form .field > .meta { margin: 6px 0 0; color: var(--text-2); font-size: 12.5px; }
+.v4-sm-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 0 12px; }
+.v4-sm-events { display: flex; flex-wrap: wrap; gap: 0 20px; border: 0; padding: 0; margin: 8px 0; }
+.v4-sm-events > .v4-check { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; color: var(--text); font-size: 13px; }
+.v4-sm-form .review-list { margin: 4px 0 8px; }
+.v4-sm-form .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.v4-app-decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.v4-app-mail { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.v4-app-mail .pill { cursor: default; }
+.v4-mail-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text-2); }
+.v4-app-decided { border-top: 1px solid var(--line); }
+.v4-app-decided > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; }
+.v4-app-decided > summary .bi > [lang="en"] { margin-left: 6px; color: var(--text-3); font-size: 12px; font-weight: 400; }
+.v4-app-decided[hidden] { display: none; }
+@media (max-width: 900px) {
+  .v4-sm-events { flex-direction: column; }
+  .v4-sm-form .btns .btn { flex: 1 1 100%; min-height: 44px; }
+  #merchant-applications .v4-key-row { flex-direction: column; align-items: stretch; }
+  #merchant-applications .v4-key-row .t b { white-space: normal; }
+  #merchant-applications .v4-key-row .f { justify-content: stretch; } #merchant-applications .v4-key-row .f .btn { flex: 1 1 calc(50% - 4px); white-space: normal; }
+}
+
+/* ---- Business-card scan sheet (扫描名片), 2026-12-09 ---- */
+.v4-card-sheet .v4-card-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.v4-card-sheet .v4-card-pick .btn { min-height: var(--dpv-control-height); }
+.v4-card-sheet .v4-card-preview { margin: 0 0 12px; padding: 8px; border: 1px solid var(--line); border-radius: var(--dpv-radius-control); background: var(--surface-2); text-align: center; }
+.v4-card-sheet .v4-card-preview img { display: block; max-width: 100%; max-height: 260px; margin: 0 auto; object-fit: contain; }
+.v4-card-sheet .v4-card-added { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--dpv-radius-control); background: var(--dpv-success-soft); color: var(--dpv-success); font-size: 13px; }
+.v4-card-sheet .field > label .pill { margin-left: 6px; vertical-align: 1px; }
+.v4-card-sheet .v4-card-raw { margin: 4px 0 12px; border-top: 1px solid var(--line-soft); }
+.v4-card-sheet .v4-card-raw > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--text-2); font-size: 13px; }
+.v4-card-sheet .v4-card-raw > summary .bi > [lang="en"] { margin-left: 6px; color: var(--text-3); font-size: 11.5px; }
+.v4-card-sheet .v4-card-raw pre { max-height: 200px; overflow: auto; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--dpv-radius-control); background: var(--surface-2); font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
+.v4-card-sheet [data-card-read] .ti-loader { animation: v4-card-spin 1s linear infinite; }
+@keyframes v4-card-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .v4-card-sheet [data-card-read] .ti-loader { animation: none; } }
+@media (max-width: 900px) {
+  .v4-card-sheet .v4-card-pick .btn { flex: 1 1 100%; }
+  .v4-card-sheet .sheet-foot .btn { white-space: normal; line-height: 1.25; }
+  .v4-card-sheet .v4-card-preview img { max-height: 200px; }
+}
+
+/* ---- 084: online payment — billing card on 我的 (billing.js) and plans card in Settings (payment-plans.js) ---- */
+.v4-pay-card { margin: 0 0 8px; }
+.v4-pay-card > .ph { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.v4-pay-icon { color: var(--text-3); font-size: 20px; }
+.v4-pay-status { margin: 0 0 12px; }
+.v4-pay-off { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: 14px; }
+.v4-pay-plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 0 0 12px; padding: 0; border: 0; }
+.v4-pay-plan { position: relative; display: grid; gap: 4px; min-height: 44px; padding: 12px 14px 12px 40px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; }
+.v4-pay-plan input { position: absolute; top: 14px; left: 14px; margin: 0; }
+.v4-pay-plan .n { font-size: 14px; color: var(--text); }
+.v4-pay-plan .p { font-size: 20px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.v4-pay-plan .m { font-size: 13px; color: var(--text-2); }
+.v4-pay-plan .bi > [lang="en"] { margin-left: 6px; color: var(--text-3); font-size: 12px; }
+.v4-pay-plan:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.v4-pay-plan:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.v4-pay-plan.is-off { cursor: not-allowed; opacity: .6; }
+.v4-pay-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.v4-pay-actions .meta { color: var(--text-2); font-size: 13px; }
+.v4-pay-actions .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.v4-pay-actions .btn { min-height: 44px; }
+.v4-pay-result { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.v4-pay-result > .ti { font-size: 20px; line-height: 1.2; }
+.v4-pay-result .t { display: grid; gap: 2px; font-size: 14px; font-weight: 600; color: var(--text); }
+.v4-pay-result .t small { font-size: 13px; font-weight: 400; color: var(--text-2); }
+.v4-pay-result.ok { border-color: var(--ok); background: var(--ok-soft); } .v4-pay-result.ok > .ti { color: var(--ok); }
+.v4-pay-result.warn { border-color: var(--warn-line); background: var(--warn-soft); } .v4-pay-result.warn > .ti { color: var(--warn); }
+.v4-pay-result.info { border-color: var(--primary-line); background: var(--primary-soft); } .v4-pay-result.info > .ti { color: var(--primary); }
+.v4-pay-sub { margin: 18px 0 8px; font-size: 14px; font-weight: 600; color: var(--text); }
+.v4-pay-sub .bi > [lang="en"], .v4-pay-result .t .bi > [lang="en"] { margin-left: 6px; color: var(--text-3); font-size: 12px; font-weight: 400; }
+.v4-pay-history, .v4-pay-providers { margin: 0; padding: 0; list-style: none; }
+.v4-pay-history li, .v4-pay-providers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.v4-pay-providers .k small { display: block; margin-top: 2px; }
+.v4-pay-table { width: 100%; font-size: 13px; }
+.v4-pay-table th, .v4-pay-table td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+.v4-pay-table th { color: var(--text-2); font-weight: 500; }
+.v4-pay-table code { color: var(--text-3); font-size: 12px; }
+.v4-pay-form { max-width: 820px; margin-top: 8px; }
+.v4-pay-methods { display: flex; flex-wrap: wrap; gap: 0 20px; border: 0; padding: 0; margin: 8px 0; }
+.v4-pay-methods > .v4-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; }
+@media (max-width: 900px) {
+  .v4-pay-card { border-right: 0; border-left: 0; border-radius: 0; }
+  .v4-pay-plans { grid-template-columns: minmax(0, 1fr); }
+  .v4-pay-actions .btns, .v4-pay-actions .btn, .v4-pay-form .btns .btn { flex: 1 1 100%; min-height: 44px; }
+  .v4-pay-form .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .v4-pay-table thead { display: none; }
+  .v4-pay-table, .v4-pay-table tbody { display: block; }
+  .v4-pay-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+  .v4-pay-table td { display: block; padding: 0; border: 0; }
+  .v4-pay-table td:not(.m-main):not(.m-side) { grid-column: 1 / -1; }
+  .v4-pay-table .btn { min-height: 44px; }
+}
+/* ---- end 084 online payment ---- */

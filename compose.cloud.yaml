@@ -1,0 +1,54 @@
+# Cloud server overlay for compose.yaml (see docs/deploy/CLOUD_MIGRATION.md).
+# import-on-server.sh writes COMPOSE_FILE=compose.yaml:compose.cloud.yaml into .env, so a plain
+# `docker compose ...` in the repository folder on the server always includes this file.
+#
+# - The workspace port is bound to 127.0.0.1 only: the public entry is Caddy (80/443) or a
+#   Cloudflare Tunnel running on the server. Docker-published ports bypass ufw, so nothing else
+#   is published publicly (PostgreSQL, SearXNG and translation have no host port; n8n is local-only).
+# - Caddy (profile `caddy`, enabled with COMPOSE_PROFILES=caddy) gets and renews a Let's Encrypt
+#   certificate for SIM_DOMAIN automatically. Requires: DNS A record SIM_DOMAIN -> server IP,
+#   ports 80 and 443 open in ufw and in the cloud provider's security group.
+# - n8n is moved behind the `n8n` profile: the PC setup never starts it, and on a 4 GB server a
+#   plain `docker compose up -d` should start the same services as scripts/local-setup.ps1.
+# Requires Docker Compose 2.24.4 or newer (!override); server-bootstrap.sh checks this.
+
+services:
+  demo-dashboard:
+    ports: !override
+      - "127.0.0.1:${DASHBOARD_PORT:-3100}:3000"
+    environment:
+      # One proxy hop (Caddy or cloudflared): HTTPS and client IP are taken from it, and the
+      # sign-in cookie gets the Secure flag (SESSION_COOKIE_SECURE=auto).
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+
+  n8n:
+    profiles:
+      - n8n
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    profiles:
+      - caddy
+    restart: unless-stopped
+    depends_on:
+      - demo-dashboard
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SIM_DOMAIN: ${SIM_DOMAIN:-localhost}
+      TZ: ${TZ}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+volumes:
+  caddy_data:
+  caddy_config:

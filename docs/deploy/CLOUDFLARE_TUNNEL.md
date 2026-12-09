@@ -2,7 +2,7 @@
 
 系统在你的 Windows 电脑上运行（http://localhost:3100）。商家在自己的电脑或手机上登录，需要一个外网地址。试用期用 Cloudflare Tunnel（cloudflared）：免费，不用开路由器端口，不暴露家里的 IP。sq-system 之前用过同一个工具。
 
-前提：**电脑开机、Docker 在运行**，商家才能访问。有付费客户后迁到小型云服务器（见第 4 节）。
+前提：**电脑开机、Docker 在运行**，商家才能访问。有付费客户后迁到小型云服务器（见第 4 节和 `CLOUD_MIGRATION.md`）。
 
 ## 0. 开放外网前必须做的
 
@@ -72,11 +72,9 @@ cloudflared service install
 
 ## 4. 以后迁到云服务器
 
-商家多了、需要 24 小时在线时：
-1. 买一台 2 核 4G 的 Linux 云服务器，装 Docker。
-2. 在电脑上备份数据库（见 `WINDOWS_LOCAL_SETUP.md` 第 5 节），把 `.env*` 文件和备份复制到服务器。
-3. 服务器上 `git clone` 本仓库，`docker compose up -d`，再用 `pg_restore` 恢复数据。
-4. 在服务器上按第 2B 节重新建隧道（或直接用服务器的公网 IP + HTTPS 反向代理），把域名指向服务器。商家使用的地址不变。
+商家多了、需要 24 小时在线时，按 **`CLOUD_MIGRATION.md`** 操作：电脑上运行 `scripts\cloud\export-from-windows.ps1` 导出（数据库、全部 `.env*`、数据文件），scp 到服务器，`scripts/cloud/import-on-server.sh` 导入并检查。`MERCHANT_SECRET_KEY` 和 `SESSION_SECRET` 会原样带过去，商家邮箱密码和登录状态都保留。
+
+服务器上的 HTTPS 可以用自动证书（Caddy），也可以继续用隧道：在服务器上按第 2B 节重新建隧道，服务地址改为 `http://127.0.0.1:3100`，域名指向新隧道。用固定域名时商家使用的地址不变。
 
 ## 5. 常见问题
 

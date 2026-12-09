@@ -33,6 +33,8 @@ async function withDatabase(run){
   const name=`batch2_manual_${crypto.randomBytes(4).toString('hex')}`;
   await admin(`CREATE DATABASE ${name}`);
   const pool=new pg.Pool({connectionString:dbUrl(name),max:8});
+  // The forced DROP at cleanup can reach a client that is still closing; that notice is not a test failure.
+  pool.on('error',()=>{});
   try{
     for(const file of (await readdir(migrations)).filter(file=>/^\d{3}_.*\.sql$/.test(file)).sort())
       await pool.query(await readFile(path.join(migrations,file),'utf8'));
@@ -260,6 +262,8 @@ test('070 applies on a copy of live_copy and keeps existing rows valid',{skip:!a
   const name=`batch2_live_${crypto.randomBytes(4).toString('hex')}`;
   await admin(`CREATE DATABASE ${name} TEMPLATE live_copy`);
   const pool=new pg.Pool({connectionString:dbUrl(name),max:2});
+  // The forced DROP at cleanup can reach a client that is still closing; that notice is not a test failure.
+  pool.on('error',()=>{});
   try{
     const before=(await pool.query('SELECT count(*)::int n FROM leadgen.decision_maker_contacts')).rows[0].n;
     await pool.query(await readFile(path.join(migrations,'070_manual_companies_test_sends.sql'),'utf8'));

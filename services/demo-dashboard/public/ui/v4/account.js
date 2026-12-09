@@ -14,13 +14,14 @@ export const dateText = value => { const date = value ? new Date(value) : null; 
 export function bannerMarkup(user, now = new Date()) {
   const merchant = user?.merchant;
   if (!merchant) return '';
-  const contact = `<button class="btn btn-sm" type="button" data-feedback-open${tip('给 SIM 留言：开通、续费或任何问题', 'Message SIM about activation, renewal or anything else')}>${bi('联系 SIM', 'Contact SIM')}</button>`;
-  if (isReadOnly(user)) return `<div class="v4-banner bad"><i class="ti ti-lock" aria-hidden="true"></i><span class="t">${bi('试用已结束，请联系 SIM 开通。', 'Your trial has ended. Contact SIM to activate your account.')}<small>${bi('您的资料都已保留，现在可以查看，暂不能新建任务或发信。', 'Your data is kept; you can view it but cannot start new work or send email.')}</small></span>${contact}</div>`;
+  // 084: renew online from 我的 → 续费与付款 (the card says so when online payment is not open yet).
+  const contact = `<a class="btn btn-sm btn-primary" href="#me"${tip('到“我的”页面选择套餐在线付款', 'Choose a plan and pay online on the Me page')}>${bi('续费付款', 'Renew')}</a><button class="btn btn-sm" type="button" data-feedback-open${tip('给 SIM 留言：开通、续费或任何问题', 'Message SIM about activation, renewal or anything else')}>${bi('联系 SIM', 'Contact SIM')}</button>`;
+  if (isReadOnly(user)) return `<div class="v4-banner bad"><i class="ti ti-lock" aria-hidden="true"></i><span class="t">${bi('试用已结束，可在线续费付款或联系 SIM 开通。', 'Your trial has ended. Renew online or contact SIM to activate your account.')}<small>${bi('您的资料都已保留，现在可以查看，暂不能新建任务或发信。', 'Your data is kept; you can view it but cannot start new work or send email.')}</small></span>${contact}</div>`;
   const days = trialDaysLeft(merchant, now);
   if (days !== null) return `<div class="v4-banner ${days <= 2 ? 'warn' : 'info'}"><i class="ti ti-clock-hour-4" aria-hidden="true"></i><span class="t">${bi(`试用剩余 ${days} 天`, `${days} day${days === 1 ? '' : 's'} left in your trial`)}<small>${bi(`试用到 ${dateText(merchant.trial_ends_at)}。满意请联系 SIM 开通正式账号，资料会全部保留。`, `Trial ends ${dateText(merchant.trial_ends_at)}. Contact SIM to continue; all data is kept.`)}</small></span>${contact}</div>`;
   if (merchant.status === 'ACTIVE' && merchant.paid_until) {
     const left = Math.ceil((new Date(merchant.paid_until) - now) / 86400000);
-    if (left >= 0 && left <= 7) return `<div class="v4-banner warn"><i class="ti ti-calendar-due" aria-hidden="true"></i><span class="t">${bi(`服务将于 ${left} 天后到期（${dateText(merchant.paid_until)}）`, `Service ends in ${left} days (${dateText(merchant.paid_until)})`)}<small>${bi('请联系 SIM 续期。', 'Contact SIM to renew.')}</small></span>${contact}</div>`;
+    if (left >= 0 && left <= 7) return `<div class="v4-banner warn"><i class="ti ti-calendar-due" aria-hidden="true"></i><span class="t">${bi(`服务将于 ${left} 天后到期（${dateText(merchant.paid_until)}）`, `Service ends in ${left} days (${dateText(merchant.paid_until)})`)}<small>${bi('可在线续费付款，或联系 SIM 续期。', 'Renew online, or contact SIM.')}</small></span>${contact}</div>`;
   }
   return '';
 }

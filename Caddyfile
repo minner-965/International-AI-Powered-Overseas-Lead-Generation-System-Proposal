@@ -1,0 +1,8 @@
+# Public HTTPS entry for SIM on a cloud server (compose.cloud.yaml, profile `caddy`).
+# Caddy obtains and renews the Let's Encrypt certificate for SIM_DOMAIN (from .env) by itself;
+# certificates are kept in the caddy_data volume. HTTP is redirected to HTTPS automatically.
+{$SIM_DOMAIN} {
+	encode zstd gzip
+	# Forwards Host, X-Forwarded-For and X-Forwarded-Proto; the workspace trusts one hop (TRUST_PROXY=1).
+	reverse_proxy demo-dashboard:3000
+}

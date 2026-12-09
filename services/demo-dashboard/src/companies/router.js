@@ -4,13 +4,39 @@
 import express from 'express';
 import {requestScope} from '../merchant/scope.js';
 import {actorOf} from './common.js';
+import {CARD_MAX_BYTES,CARD_TYPES,CardScanService,imageFromBase64} from './cardScan.js';
 
 const asyncRoute=handler=>(req,res,next)=>Promise.resolve(handler(req,res,next)).catch(next);
 
 // imports (importWizard.js): spreadsheet import of companies through the same create rules.
-export function createManualCompanyRouter({companies,firstTouch,testSends,imports=null}){
+// cardScan (cardScan.js): business-card OCR; one service (one OCR worker) per router.
+export function createManualCompanyRouter({companies,firstTouch,testSends,imports=null,
+  cardScan=new CardScanService({audit:(event,fields)=>console.log(JSON.stringify({event,at:new Date().toISOString(),...fields}))})}){
   const router=express.Router();
   const scope=req=>requestScope(req);
+  if(cardScan){
+    // Raw image body on this route only (JSON {image_base64, market_code} also works through the
+    // global JSON parser). The image stays in memory for the OCR call and is never stored.
+    const rawImage=express.raw({type:[...CARD_TYPES,'application/octet-stream'],limit:CARD_MAX_BYTES});
+    const readImage=(req,res,next)=>rawImage(req,res,error=>{
+      if(!error)return next();
+      const tooLarge=error.type==='entity.too.large'||error.status===413;
+      res.status(tooLarge?413:400).json({error:tooLarge?'The photo is larger than 8 MB':'The photo could not be read',code:tooLarge?'CARD_IMAGE_TOO_LARGE':'CARD_IMAGE_UNREADABLE'});
+    });
+    router.post('/api/manual-companies/card-scan',readImage,async(req,res)=>{
+      res.set('cache-control','no-store');
+      try{
+        const image=Buffer.isBuffer(req.body)?req.body:imageFromBase64(req.body?.image_base64);
+        const market=String((Buffer.isBuffer(req.body)?req.query.market_code:req.body?.market_code)||'').trim();
+        const merchantId=requestScope(req)?.merchantId||null;
+        res.json(await cardScan.scan(image,{userKey:req.workspaceUser?.id||actorOf(req),defaultCountry:market||null,merchantId}));
+      }catch(error){
+        const status=Number(error?.status)>=400&&Number(error?.status)<600?Number(error.status):500;
+        if(error?.details?.retry_after_seconds)res.set('retry-after',String(error.details.retry_after_seconds));
+        res.status(status).json(status===500?{error:'Card scan failed',code:'CARD_SCAN_FAILED'}:{error:error.message,code:error.code,details:error.details});
+      }
+    });
+  }
   if(imports){
     router.post('/api/manual-companies/import/preview',asyncRoute(async(req,res)=>res.json(await imports.preview(req.body||{},scope(req)))));
     router.post('/api/manual-companies/import/check',asyncRoute(async(req,res)=>res.json(await imports.check(req.body||{},scope(req)))));

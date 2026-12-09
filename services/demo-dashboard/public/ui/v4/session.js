@@ -111,7 +111,7 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !wind
       const user = await sessionReady;
       if (user?.role !== 'ADMIN' && session.authEnabled && !merchantApiAllowed(method, url)) return adminOnlyResponse();
       // Expired (read-only) accounts: writes are refused by the server anyway; answer them here.
-      if (isReadOnly(user) && !/^(GET|HEAD)$/i.test(method) && !/\/api\/feedback\b/.test(url)) return new Response(JSON.stringify({ error: REFUSALS.MERCHANT_READ_ONLY[1], code: 'MERCHANT_READ_ONLY' }), { status: 403, headers: { 'content-type': 'application/json' } });
+      if (isReadOnly(user) && !/^(GET|HEAD)$/i.test(method) && !/\/api\/(feedback|merchant\/billing\/checkout)\b/.test(url)) return new Response(JSON.stringify({ error: REFUSALS.MERCHANT_READ_ONLY[1], code: 'MERCHANT_READ_ONLY' }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
     const response = await nativeFetch(input, init);
     if (response.status === 401 && !/\/api\/auth\/(login|password|me|2fa)\b/.test(url)) goToLogin('expired');

@@ -8,6 +8,7 @@
     "start": "node src/server.js",
     "test": "node --test test/*.test.js",
     "test:native-smoke": "node scripts/check-native-dependencies.mjs",
+    "ocr:data": "node scripts/fetch-ocr-data.mjs",
     "acceptance:phase10:pre-email": "node scripts/phase10-pre-email-automation-acceptance.mjs",
     "phase6.1:migrate": "node src/categoryProcurement/migrationRunner.js --apply",
     "phase7:migrate": "node src/phase7/migrationRunner.js --apply",
@@ -34,6 +35,7 @@
     "pg": "8.23.0",
     "pg-boss": "12.28.0",
     "qrcode": "1.5.4",
+    "tesseract.js": "7.0.0",
     "tldts": "7.4.11",
     "validator": "13.15.35"
   },

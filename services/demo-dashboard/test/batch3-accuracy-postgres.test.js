@@ -24,6 +24,8 @@ async function withDatabase(run) {
   const name = `batch3_accuracy_${crypto.randomBytes(4).toString('hex')}`;
   await admin(`CREATE DATABASE ${name}`);
   const pool = new pg.Pool({ connectionString: dbUrl(name), max: 6 });
+  // The forced DROP at cleanup can reach a client that is still closing; that notice is not a test failure.
+  pool.on('error', () => {});
   try {
     for (const file of (await readdir(migrations)).filter(file => /^\d{3}_.*\.sql$/.test(file)).sort())
       await pool.query(await readFile(path.join(migrations, file), 'utf8'));

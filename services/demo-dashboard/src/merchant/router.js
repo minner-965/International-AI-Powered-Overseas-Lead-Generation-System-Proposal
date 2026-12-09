@@ -4,7 +4,10 @@ import {fail,merchantUuid} from './MerchantService.js';
 import {createLoginAttempts} from './loginAttempts.js';
 import {DELIVERABILITY_HOLD_REASONS} from '../outreach/senderHealth.js';
 import {MerchantApplicationService} from './applications.js';
-import {MerchantPaymentService,paymentProviderFrom} from './payments/index.js';
+import {SystemMailService} from './systemMail.js';
+import {MerchantPaymentService,paymentProvidersFrom} from './payments/index.js';
+import {PaymentPlanService} from './payments/plans.js';
+import {CheckoutService,publicBaseUrl} from './payments/checkouts.js';
 
 const TWO_FACTOR_PENDING_MS=5*60_000;
 const asyncRoute=handler=>(req,res,next)=>Promise.resolve(handler(req,res,next)).catch(next);
@@ -13,14 +16,27 @@ const actorOf=req=>req.workspaceUser?.email||req.managementUser?.identity||'dpv-
 // senderHealth (outreach/senderHealth.js) and checkDomain (outreach/sendingDomainCheck.js): batch 4
 // mailbox health, warm-up pacing and SPF/DKIM/DMARC; simSenderEmail is SIM's own sending address.
 // twoFactor (twoFactor.js, migration 078): authenticator-app codes; required for ADMIN, optional for merchants.
-export function createMerchantRouter({merchants,env=process.env,senderHealth=null,checkDomain=null,simSenderEmail=()=>null,twoFactor=null}={}){
+// Online payment (migration 084): onPaid({merchant_id,payment,checkout,merchant}) runs after a verified payment is
+// committed (errors are logged, never fail the callback); paymentFetch replaces fetch for the provider API (tests).
+export function createMerchantRouter({merchants,env=process.env,senderHealth=null,checkDomain=null,simSenderEmail=()=>null,twoFactor=null,systemMail=null,onPaid=null,paymentFetch=null}={}){
   const router=express.Router();
   // Durable sign-in failure limiter (migration 067): 8 failures / 15 min per address and per IP.
   const limiter=createLoginAttempts({pool:merchants.pool});
   const required=authRequired(env);
   // Migration 082: trial applications from the public page and payment records kept by SIM.
-  const applications=new MerchantApplicationService({pool:merchants.pool,merchants,salt:env.SESSION_SECRET||'sim-applications'});
+  // Migration 084: SIM's system mailbox for application and payment emails (router.systemMail for other callers).
+  const mail=systemMail||new SystemMailService({pool:merchants.pool,env});
+  router.systemMail=mail;
+  const applications=new MerchantApplicationService({pool:merchants.pool,merchants,salt:env.SESSION_SECRET||'sim-applications',systemMail:mail});
   const payments=new MerchantPaymentService({pool:merchants.pool});
+  const paymentProviders=paymentProvidersFrom(env,paymentFetch?{fetchImpl:paymentFetch}:{});
+  const paymentPlans=new PaymentPlanService({pool:merchants.pool});
+  // After a verified online payment: the caller's hook, then the receipt email (not awaited, so the callback stays fast).
+  const afterPaid=async event=>{
+    if(onPaid)await onPaid(event);
+    void Promise.resolve().then(()=>mail.paymentReceived(event)).catch(()=>{});
+  };
+  const checkouts=new CheckoutService({pool:merchants.pool,plans:paymentPlans,payments,providers:paymentProviders,env,onPaid:afterPaid});
   // Applications get their own counters (5 per hour per address and per IP), separate from sign-in failures.
   const applyLimiter=createLoginAttempts({pool:merchants.pool,max:5,windowMs:60*60_000});
 
@@ -113,24 +129,37 @@ export function createMerchantRouter({merchants,env=process.env,senderHealth=nul
     const key=`apply:${String(req.body?.email||'').trim().toLowerCase()}`,ip=`apply:${req.ip||''}`;
     if(await applyLimiter.blocked(key,ip))return res.status(429).json({error:'Too many applications; try again later',code:'APPLICATION_RATE_LIMITED'});
     await applyLimiter.fail(key,ip);
-    await applications.submit(req.body||{},{ip:req.ip});
+    const submitted=await applications.submit(req.body||{},{ip:req.ip});
     // The same answer whether stored now or already open for this email.
     res.status(202).json({status:'RECEIVED'});
+    // The receipt email goes out after the answer; its outcome is only in system_mail_log.
+    void applications.sendReceived(submitted).catch(()=>{});
   }));
   router.get('/api/admin/merchant-applications',requireAdmin,asyncRoute(async(req,res)=>res.json(await applications.list({status:req.query.status}))));
   router.post('/api/admin/merchant-applications/:id/approve',requireAdmin,asyncRoute(async(req,res)=>res.status(201).json(await applications.approve(req.params.id,req.body||{},actorOf(req)))));
   router.post('/api/admin/merchant-applications/:id/reject',requireAdmin,asyncRoute(async(req,res)=>res.json(await applications.reject(req.params.id,req.body||{},actorOf(req)))));
+  router.post('/api/admin/merchant-applications/:id/resend-email',requireAdmin,asyncRoute(async(req,res)=>res.json(await applications.resendEmail(req.params.id,req.body||{},actorOf(req)))));
+  // System mailbox settings (the password is never returned).
+  router.get('/api/admin/system-mail',requireAdmin,asyncRoute(async(_req,res)=>res.json(await mail.get())));
+  router.put('/api/admin/system-mail',requireAdmin,asyncRoute(async(req,res)=>res.json(await mail.save(req.body||{},actorOf(req)))));
+  router.delete('/api/admin/system-mail',requireAdmin,asyncRoute(async(req,res)=>res.json(await mail.remove(actorOf(req)))));
+  router.post('/api/admin/system-mail/test',requireAdmin,asyncRoute(async(req,res)=>res.json(await mail.test(actorOf(req),req.body?.to))));
   router.get('/api/admin/merchants/:id/payments',requireAdmin,asyncRoute(async(req,res)=>res.json(await payments.list(req.params.id))));
   router.post('/api/admin/merchants/:id/payments',requireAdmin,asyncRoute(async(req,res)=>res.status(201).json(await payments.record(req.params.id,req.body||{},actorOf(req)))));
-  // Online payment callback: 404 until a provider is configured (PAYMENT_PROVIDER) and implemented.
-  router.post('/api/webhooks/payments/:provider',asyncRoute(async(req,res)=>{
-    const provider=paymentProviderFrom(env);
-    if(!provider||provider.name!==String(req.params.provider).toLowerCase())return res.status(404).json({error:'Not found',code:'NOT_FOUND'});
-    const event=await provider.verifyWebhook({headers:req.headers,rawBody:req.rawBody??null,body:req.body});
-    if(!event)return res.status(202).json({status:'IGNORED'});
-    const recorded=await payments.record(event.merchant_id,{...event,method:provider.name.toUpperCase()},`payment:${provider.name}`,{provider:provider.name.toUpperCase()});
-    res.json({status:'RECORDED',payment_id:recorded.payment.id});
+  // ---- online payment (migration 084) ----
+  // Provider callback: 404 unless the provider is listed in PAYMENT_PROVIDERS and all its keys are set. The body
+  // must be the exact bytes (express.raw in server.js runs before express.json for this path). Only a callback
+  // whose signature verified can record a payment; anything unsigned is answered 400 and stored nowhere.
+  router.post('/api/webhooks/payments/:provider',express.raw({type:()=>true,limit:'1mb'}),asyncRoute(async(req,res)=>{
+    const rawBody=Buffer.isBuffer(req.body)?req.body:(Buffer.isBuffer(req.rawBody)?req.rawBody:null);
+    const result=await checkouts.handleWebhook(String(req.params.provider||''),{headers:req.headers,rawBody});
+    if(result.notFound)return res.status(404).json({error:'Not found',code:'NOT_FOUND'});
+    result.provider.acknowledge(res,{ok:result.ok,status:result.ok?200:400,body:result.ok?{received:true,outcome:result.outcome}:{status:'REJECTED'}});
   }));
+  router.get('/api/admin/payment-plans',requireAdmin,asyncRoute(async(_req,res)=>res.json({plans:await paymentPlans.list(),
+    providers:paymentProviders.status(),public_url_set:Boolean(publicBaseUrl(env))})));
+  router.put('/api/admin/payment-plans',requireAdmin,asyncRoute(async(req,res)=>res.json({plan:await paymentPlans.save(req.body||{},actorOf(req))})));
+  router.get('/api/admin/payment-checkouts',requireAdmin,asyncRoute(async(req,res)=>res.json(await checkouts.adminList({merchantId:req.query.merchant_id||null,limit:req.query.limit}))));
 
   router.get('/api/admin/merchants',requireAdmin,asyncRoute(async(_req,res)=>res.json(await merchants.listMerchants())));
   router.post('/api/admin/merchants',requireAdmin,asyncRoute(async(req,res)=>res.status(201).json(await merchants.createMerchant(req.body||{},actorOf(req)))));
@@ -202,6 +231,16 @@ export function createMerchantRouter({merchants,env=process.env,senderHealth=nul
   router.post('/api/merchant/mailbox/test-email',asyncRoute(async(req,res)=>res.json(await merchants.testEmail(merchantOf(req)))));
   router.get('/api/merchant/scope',asyncRoute(async(req,res)=>res.json(await merchants.scope(merchantOf(req)))));
   router.put('/api/merchant/scope',asyncRoute(async(req,res)=>res.json(await merchants.saveScope(merchantOf(req),req.body||{},actorOf(req)))));
+  // Billing: the merchant's own status, plans, payments; starting a checkout is the merchant's own action.
+  router.get('/api/merchant/billing',asyncRoute(async(req,res)=>res.json(await checkouts.overview(merchantOf(req)))));
+  router.post('/api/merchant/billing/checkout',asyncRoute(async(req,res)=>{
+    if(req.workspaceUser?.role!=='MERCHANT')throw fail('MERCHANT_SELF_SERVICE_ONLY','Only the merchant can start a payment',403);
+    res.status(201).json(await checkouts.start(req.workspaceUser.merchant_id,req.body||{},{actor:actorOf(req),userAgent:req.get('user-agent')||''}));
+  }));
+  router.get('/api/merchant/billing/checkouts/:checkoutId',asyncRoute(async(req,res)=>{
+    const own=req.workspaceUser?.role==='MERCHANT'?req.workspaceUser.merchant_id:null;
+    res.json(await checkouts.get(req.params.checkoutId,own));
+  }));
   router.post('/api/feedback',asyncRoute(async(req,res)=>res.status(201).json(await merchants.createFeedback(req.body||{},req.workspaceUser))));
 
   router.use((error,_req,res,next)=>{

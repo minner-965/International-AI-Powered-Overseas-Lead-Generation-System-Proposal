@@ -73,7 +73,8 @@ export const merchantRouteAllowed=(method,path)=>MERCHANT_ROUTES.some(([m,re])=>
 // The second sign-in step (2fa/verify) runs before the session has a user (twoFactor.js).
 const PUBLIC=/^\/api\/(health$|auth\/(login|logout|me|2fa\/verify)$|merchant-applications$|webhooks\/|internal\/)/;
 // Writes an expired (read-only) merchant may still make.
-const READ_ONLY_EXEMPT=/^\/api\/(auth\/(logout|password)|feedback)$/;
+// An expired merchant can still pay online to reopen the account (migration 084).
+const READ_ONLY_EXEMPT=/^\/api\/(auth\/(logout|password)|feedback|merchant\/billing\/checkout)$/;
 const PASSWORD_CHANGE_EXEMPT=/^\/api\/auth\/(me|logout|password)$/;
 // The administrator sets up two-step sign-in before anything else (after the temporary password).
 const TWO_FACTOR_SETUP_EXEMPT=/^\/api\/auth\/(me|logout|password|2fa\/(setup|enable))$/;
