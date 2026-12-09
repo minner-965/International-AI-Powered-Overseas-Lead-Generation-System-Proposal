@@ -398,3 +398,12 @@ Scan a business card (名片识别) on the manual companies page: the photo is r
 | [`libphonenumber-js`](https://gitlab.com/catamphetamine/libphonenumber-js) `max` metadata, [`tldts`](https://github.com/remusao/tldts), `validator`, `FREE_WEBMAIL_DOMAINS` (`src/verification/contactVerificationPolicy.js`), Node `Intl.DisplayNames` | Already dependencies / built-in (MIT) | E.164 numbers and mobile / fixed type (default country from the chosen market, the address, the e-mail country domain, or CN for Chinese cards); registrable domains and country endings; e-mail check; free mailboxes (plus a few Chinese ones) so Gmail / QQ never become the website; country names in en / es / pt / zh | Active | **Reused** in `src/companies/cardParser.js` (pure, unit-tested) |
 
 Integration boundary: `src/companies/cardScan.js` (service, image checks by magic bytes and declared size, per-user rate limit 10/min, audit with counts and timings only — the image is never stored or logged), `src/companies/cardParser.js`, route `POST /api/manual-companies/card-scan` in `src/companies/router.js` (raw `image/jpeg|png|webp` body ≤ 8 MB or JSON `{image_base64, market_code}`), `public/ui/v4/card-scan.js` + the 扫描名片 button and prefill in `public/ui/v4/manual-company.js`, `scripts/fetch-ocr-data.mjs`, Dockerfile build step.
+
+## Dependency security update (2026-12-09)
+
+`npm audit` had grown from 7 to 25 advisories. Now 0:
+- `npm audit fix` (in-range updates: body-parser, proxy-addr, qs, undici, ip-address, tar, cross-spawn and others).
+- nodemailer 10.0.9 → 10.6.5 (same major; address parser and SMTP reply fixes).
+- @tabler/icons-webfont 3.46.0 → 3.56.0: it no longer pulls the font build chain (svgtofont, ttf2woff2, node-gyp, tar); every icon class used in `public/` still exists.
+- exceljs 4.4.0 is the latest release, so its old dependencies are overridden: unzipper 0.12.5 (Zip Slip fix) and glob 15.0.3. archiver stays 5.3.2 (archiver 7 breaks the exceljs streaming writer); archiver only loads glob for `archive.glob()`, which exceljs never calls. Excel write, read, streaming read and streaming write checked after the change.
+- css-tree 3.2.1 (MIT) added as a dev dependency: the CL11 CSS audit used it but only had it through the removed font build chain.
