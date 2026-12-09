@@ -2145,8 +2145,8 @@ app.get('/api/import-batches', async (req, res, next) => {
 app.get('/api/crm-history/import-summary', async (_req, res, next) => {
   try {
     const summary = await okkiHistory.importSummary();
-    if (!summary) return res.status(404).json({ error:'Historical CRM import not found' });
-    res.json(summary);
+    // No historical import is a normal state, not an error: answer 200 so the page shows "not imported" without a failed request.
+    res.json(summary ? { imported:true,...summary } : { imported:false });
   } catch (error) { next(error); }
 });
 

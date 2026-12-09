@@ -1238,8 +1238,8 @@ async function loadCrmHistory() {
     state.crmHistory = [];
     renderCrmHistoryList([],true);
   }
-  renderCrmHistoryImportSummary(summaryResult.status === 'fulfilled' ? summaryResult.value : null,summaryResult.status === 'rejected',
-    summaryResult.status === 'rejected' && summaryResult.reason?.status === 404);
+  const summary = summaryResult.status === 'fulfilled' ? summaryResult.value : null;
+  renderCrmHistoryImportSummary(summary,summaryResult.status === 'rejected',summary?.imported === false);
 }
 
 async function loadLeads() {

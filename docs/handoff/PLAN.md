@@ -39,7 +39,6 @@
 
 ### 低 / 持续
 - 优化方案第六节（P2）：UN Comtrade / ImportYeti 进口信号、网站活跃度等新信号、规则引擎与 JS 逻辑去重、快照查询性能、Fit 与互动分拆。
-- 旧接口 `/api/crm-history/import-summary` 在管理员页面返回 404（不影响商家），择机删掉前端调用或补接口。
 - 复用登记表 `docs/REUSE_CANDIDATE_REGISTRY.md` 保持更新。
 - `npm audit` 的 7 条历史告警择机清理。
 - 更多市场/类目的检索词与过滤域名策略调优。
